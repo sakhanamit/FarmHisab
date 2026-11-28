@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FarmHisab — Farm Labor Attendance & Payroll Ledger</title>
+  <title>FarmHisab — Farm Labor Attendance &amp; Payroll Ledger</title>
   <style>
     :root {
       --bg: #f5f6f7;
-      --card: #ffffff;
-      --border: #eaecef;
+      --surface: #ffffff;
+      --subtle: #f0f2f4;
+      --border: #e5e7eb;
       --forest: #0c3b2e;
       --emerald: #196f4e;
       --tint: #e6f4ea;
@@ -16,111 +17,531 @@
       --amber-tint: #fef3c7;
       --ink: #111827;
       --muted: #6b7280;
+      --green: #15803d;
+      --green-tint: #ecfdf5;
+      --red: #dc2626;
+      --red-tint: #fef2f2;
+      --blue: #1d4ed8;
+      --blue-tint: #eff6ff;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at 15% 0%, #e6f4ea 0%, var(--bg) 42%);
       color: var(--ink);
-      line-height: 1.6;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
     }
-    .container { max-width: 960px; margin: 0 auto; padding: 32px 20px 64px; }
-    header {
+
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 20px 72px; }
+
+    /* Nav */
+    nav {
       display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 36px; flex-wrap: wrap; gap: 16px;
+      padding: 10px 0 32px; gap: 16px; flex-wrap: wrap;
     }
-    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 1.35rem; color: var(--forest); }
-    .brand-badge {
+    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--forest); font-weight: 800; font-size: 1.25rem; }
+    .app-icon {
       width: 42px; height: 42px; border-radius: 12px;
       background: linear-gradient(135deg, var(--forest), var(--emerald));
-      display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 1.15rem;
+      display: grid; place-items: center;
+      box-shadow: 0 6px 16px rgba(12, 59, 46, 0.22);
     }
+    .nav-links { display: flex; align-items: center; gap: 10px; }
     .btn {
       display: inline-flex; align-items: center; gap: 8px;
       background: var(--forest); color: #fff; text-decoration: none;
-      padding: 10px 18px; border-radius: 12px; font-weight: 600; font-size: 0.92rem;
+      padding: 10px 18px; border-radius: 12px; font-weight: 600; font-size: 0.9rem;
+      border: 1px solid transparent; transition: transform .15s ease, box-shadow .15s ease;
+      cursor: pointer;
     }
-    .btn-outline {
-      background: var(--card); color: var(--forest); border: 1px solid var(--border);
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(12, 59, 46, 0.18); }
+    .btn-ghost {
+      background: var(--surface); color: var(--ink); border-color: var(--border);
     }
+    .btn-ghost:hover { box-shadow: 0 6px 16px rgba(17, 24, 39, 0.06); }
+
+    /* Hero */
     .hero {
-      background: var(--card); border-radius: 24px; padding: 40px 32px;
-      border: 1px solid var(--border); margin-bottom: 24px;
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 40px;
+      align-items: center;
+      margin-bottom: 56px;
     }
-    .pill {
-      display: inline-block; background: var(--tint); color: var(--forest);
-      padding: 4px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
-      margin-bottom: 14px;
+    @media (max-width: 880px) {
+      .hero { grid-template-columns: 1fr; gap: 32px; }
     }
-    h1 { font-size: clamp(1.9rem, 4vw, 2.7rem); line-height: 1.15; letter-spacing: -0.03em; margin-bottom: 14px; }
-    .lead { color: var(--muted); font-size: 1.05rem; max-width: 640px; margin-bottom: 24px; }
-    .actions { display: flex; gap: 12px; flex-wrap: wrap; }
-    .grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 16px; margin-top: 24px;
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--tint); color: var(--forest);
+      padding: 6px 14px; border-radius: 999px;
+      font-size: 0.8rem; font-weight: 700; margin-bottom: 18px;
     }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 20px; padding: 22px;
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); }
+    h1 {
+      font-size: clamp(2.1rem, 4.5vw, 3.2rem);
+      line-height: 1.1; letter-spacing: -0.035em;
+      color: var(--ink); margin-bottom: 18px;
     }
-    .card h3 { font-size: 1.02rem; margin-bottom: 8px; color: var(--forest); }
-    .card p { color: var(--muted); font-size: 0.92rem; }
-    .tag {
-      display: inline-block; font-size: 0.75rem; font-weight: 700;
-      padding: 2px 8px; border-radius: 6px; margin-bottom: 10px;
-      background: var(--amber-tint); color: var(--amber);
+    h1 span { color: var(--emerald); }
+    .hero-copy {
+      font-size: 1.06rem; color: var(--muted); max-width: 520px; margin-bottom: 26px;
     }
-    footer { text-align: center; color: var(--muted); font-size: 0.85rem; margin-top: 48px; }
+    .hero-cta { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
+    .tech-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tech-pill {
+      font-size: 0.78rem; font-weight: 600; color: var(--muted);
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 5px 11px; border-radius: 999px;
+    }
+
+    /* Interactive Phone Mockup */
+    .phone-wrap { display: flex; justify-content: center; }
+    .phone {
+      width: 328px;
+      background: #18181b;
+      border-radius: 40px;
+      padding: 12px;
+      box-shadow: 0 28px 60px rgba(12, 59, 46, 0.2), 0 4px 16px rgba(0,0,0,0.12);
+    }
+    .phone-screen {
+      background: var(--bg);
+      border-radius: 30px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      height: 580px;
+    }
+    .phone-topbar {
+      background: var(--surface);
+      padding: 14px 16px 10px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+    .phone-title { font-weight: 800; color: var(--forest); font-size: 0.98rem; display: flex; align-items: center; gap: 6px; }
+    .phone-add {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: var(--tint); color: var(--forest);
+      display: grid; place-items: center; font-weight: 800; font-size: 1rem;
+    }
+    .phone-body {
+      flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .phone-body::-webkit-scrollbar { width: 0; }
+    .m-card {
+      background: var(--surface); border-radius: 16px; padding: 12px;
+    }
+    .m-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .m-date-pill {
+      background: var(--tint); color: var(--forest);
+      font-size: 0.72rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+    }
+    .m-stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .m-stat { border-radius: 12px; padding: 8px 10px; }
+    .m-stat-label { font-size: 0.68rem; font-weight: 600; }
+    .m-stat-val { font-size: 1.15rem; font-weight: 800; }
+    .m-seg {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px;
+      background: var(--subtle); padding: 3px; border-radius: 10px; margin-top: 8px;
+    }
+    .m-seg button {
+      border: none; background: transparent; padding: 5px 0; border-radius: 7px;
+      font-size: 0.72rem; font-weight: 700; color: var(--muted); cursor: pointer;
+    }
+    .m-seg button.active-p { background: var(--green); color: #fff; }
+    .m-seg button.active-h { background: var(--amber); color: #fff; }
+    .m-seg button.active-a { background: var(--red); color: #fff; }
+    .m-avatar {
+      width: 30px; height: 30px; border-radius: 50%;
+      display: grid; place-items: center; font-weight: 800; font-size: 0.78rem;
+      flex-shrink: 0;
+    }
+    .m-badge {
+      font-size: 0.62rem; font-weight: 700; padding: 2px 6px; border-radius: 5px; display: inline-block;
+    }
+    .m-months {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 8px;
+    }
+    .m-month-btn {
+      border: none; border-radius: 8px; padding: 6px 0; font-size: 0.7rem; font-weight: 700;
+      background: var(--subtle); color: var(--ink); cursor: pointer;
+    }
+    .m-month-btn.selected { background: var(--forest); color: #fff; }
+    .m-bars {
+      display: flex; align-items: flex-end; justify-content: space-around;
+      height: 76px; padding-top: 10px; gap: 8px;
+    }
+    .m-bar-group { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
+    .m-bar-pair { display: flex; align-items: flex-end; gap: 3px; height: 54px; }
+    .m-bar-w { width: 10px; background: var(--emerald); border-radius: 4px 4px 0 0; }
+    .m-bar-a { width: 10px; background: var(--amber); border-radius: 4px 4px 0 0; }
+    .m-bar-lbl { font-size: 0.62rem; color: var(--muted); font-weight: 600; }
+
+    .phone-nav {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      padding: 6px 4px 10px;
+    }
+    .phone-nav button {
+      border: none; background: transparent; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 0.66rem; font-weight: 600; color: var(--muted); padding: 4px 0;
+    }
+    .phone-nav button.active { color: var(--forest); font-weight: 800; }
+    .phone-nav button.active .nav-pill { background: var(--tint); }
+    .nav-pill { padding: 3px 12px; border-radius: 999px; font-size: 0.85rem; }
+
+    /* Bento Features */
+    .section-title {
+      font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 18px;
+    }
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 48px;
+    }
+    @media (max-width: 820px) { .bento { grid-template-columns: 1fr; } }
+    .bento-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 24px;
+      transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .bento-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(17, 24, 39, 0.05);
+    }
+    .bento-card.wide { grid-column: span 2; }
+    @media (max-width: 820px) { .bento-card.wide { grid-column: span 1; } }
+    .bento-tag {
+      display: inline-block; font-size: 0.72rem; font-weight: 700;
+      padding: 4px 10px; border-radius: 999px; margin-bottom: 12px;
+      background: var(--tint); color: var(--forest);
+    }
+    .bento-tag.amber { background: var(--amber-tint); color: var(--amber); }
+    .bento-card h3 { font-size: 1.1rem; margin-bottom: 8px; }
+    .bento-card p { font-size: 0.93rem; color: var(--muted); }
+
+    /* Build box */
+    .build-card {
+      background: #0f172a; color: #e2e8f0;
+      border-radius: 22px; padding: 28px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 24px; flex-wrap: wrap;
+    }
+    .build-card h3 { color: #fff; font-size: 1.2rem; margin-bottom: 6px; }
+    .build-card p { color: #94a3b8; font-size: 0.92rem; }
+    .code-box {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px; padding: 12px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.85rem; color: #a7f3d0;
+      display: flex; align-items: center; gap: 14px;
+    }
+    .copy-btn {
+      background: rgba(255,255,255,0.14); color: #fff; border: none;
+      padding: 5px 10px; border-radius: 8px; font-size: 0.75rem; font-weight: 600; cursor: pointer;
+    }
+
+    footer {
+      text-align: center; color: var(--muted); font-size: 0.86rem; margin-top: 44px;
+    }
+    footer a { color: var(--forest); font-weight: 600; text-decoration: none; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="brand">
-        <div class="brand-badge">₹</div>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="#">
+        <div class="app-icon">
+          <svg width="24" height="24" viewBox="0 0 108 108" fill="none">
+            <rect x="30" y="28" width="48" height="54" rx="8" fill="#ffffff"/>
+            <path d="M54 14C54 14 42 20 42 30C42 34 46 37 54 37C54 28 54 14 54 14Z" fill="#F59E0B"/>
+            <path d="M54 14C54 14 66 20 66 30C66 34 62 37 54 37C54 28 54 14 54 14Z" fill="#FBBF24"/>
+            <path d="M44 50H64M44 57H64M50 50C56 50 58 53 58 56.5C58 60.5 55 63.5 48 63.5H46L59 74" stroke="#0C3B2E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
         <span>FarmHisab</span>
+      </a>
+      <div class="nav-links">
+        <a class="btn btn-ghost" href="https://github.com/sakhanamit/FarmHisab">GitHub</a>
+        <a class="btn" href="#build">Build APK</a>
       </div>
-      <a class="btn btn-outline" href="https://github.com/sakhanamit/FarmHisab">View on GitHub</a>
-    </header>
+    </nav>
 
     <section class="hero">
-      <span class="pill">Offline-First Android App • Kotlin &amp; Jetpack Compose</span>
-      <h1>Simple daily attendance &amp; payroll for your farm crew.</h1>
-      <p class="lead">
-        Track Full, Half, and Absent days, log instant cash advances, settle monthly Hisab, and generate multi-month reports with visual charts and CSV export.
-      </p>
-      <div class="actions">
-        <a class="btn" href="https://github.com/sakhanamit/FarmHisab">Explore Repository</a>
-        <a class="btn btn-outline" href="https://github.com/sakhanamit/FarmHisab#build--install">Build Instructions</a>
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Offline-First Android App</div>
+        <h1>Track farm labor, advances &amp; <span>multi-month hisab</span> in seconds.</h1>
+        <p class="hero-copy">
+          Built for farm owners and supervisors. Mark daily attendance, log cash advances on the spot, settle monthly payroll, and generate multi-month reports — all offline with Room SQLite.
+        </p>
+        <div class="hero-cta">
+          <a class="btn" href="https://github.com/sakhanamit/FarmHisab">View Repository</a>
+          <a class="btn btn-ghost" href="#features">Explore Features</a>
+        </div>
+        <div class="tech-row">
+          <span class="tech-pill">Kotlin</span>
+          <span class="tech-pill">Jetpack Compose</span>
+          <span class="tech-pill">Material 3</span>
+          <span class="tech-pill">Room SQLite</span>
+          <span class="tech-pill">Android 8.0+ (API 26)</span>
+        </div>
+      </div>
+
+      <!-- Interactive App Preview -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="phone-screen">
+            <div class="phone-topbar">
+              <div class="phone-title">🌾 FarmHisab</div>
+              <div class="phone-add">+</div>
+            </div>
+            <div class="phone-body" id="phoneBody"></div>
+            <div class="phone-nav">
+              <button class="active" data-tab="today"><span class="nav-pill">📅</span>Today</button>
+              <button data-tab="hisab"><span class="nav-pill">🧾</span>Hisab</button>
+              <button data-tab="crew"><span class="nav-pill">👥</span>Crew</button>
+              <button data-tab="reports"><span class="nav-pill">📊</span>Reports</button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="grid">
-      <div class="card">
-        <span class="tag">Daily Entry</span>
-        <h3>Today</h3>
-        <p>One-tap P / ½ / A attendance pills, quick cash advance entry, and crew type filters.</p>
+    <h2 class="section-title" id="features">Everything built for daily farm operations</h2>
+    <section class="bento">
+      <div class="bento-card wide">
+        <span class="bento-tag">Reports</span>
+        <h3>Multi-Month Report Generator</h3>
+        <p>
+          Select any combination of months with the 12-month toggle grid or quick presets (<em>This Month</em>, <em>Last 3M</em>, <em>Last 6M</em>, <em>Full Year</em>). Compare monthly Wages vs. Advances on a live bar chart, review the attendance ratio bar, and export as Text or CSV.
+        </p>
       </div>
-      <div class="card">
-        <span class="tag">Payroll</span>
-        <h3>Monthly Hisab</h3>
-        <p>Automatic gross wages, advance deductions, and net balance due for Permanent and Daily Wage workers.</p>
+      <div class="bento-card">
+        <span class="bento-tag amber">Today</span>
+        <h3>1-Tap Attendance &amp; Advances</h3>
+        <p>
+          Toggle <strong>P</strong> / <strong>½</strong> / <strong>A</strong> per worker, add cash advances with quick amount chips, and filter between Permanent and Daily Wage crew.
+        </p>
       </div>
-      <div class="card">
-        <span class="tag">Analytics</span>
-        <h3>Multi-Month Reports</h3>
-        <p>Pick any combination of months, compare wages vs. advances on a bar chart, and share Text or CSV.</p>
+      <div class="bento-card">
+        <span class="bento-tag">Hisab</span>
+        <h3>Automatic Monthly Payroll</h3>
+        <p>
+          Calculates gross earnings (monthly pro-rata for Permanent, daily rate for Daily Wage), subtracts advances, and shows net balance due.
+        </p>
       </div>
-      <div class="card">
-        <span class="tag">Directory</span>
-        <h3>Crew &amp; Registers</h3>
-        <p>Manage worker profiles, view day-by-day monthly registers, and share summaries directly to WhatsApp.</p>
+      <div class="bento-card">
+        <span class="bento-tag">Crew</span>
+        <h3>Worker Registers &amp; WhatsApp</h3>
+        <p>
+          Tap any worker to open their day-by-day monthly register, edit past entries, or share their balance directly on WhatsApp.
+        </p>
+      </div>
+      <div class="bento-card">
+        <span class="bento-tag amber">Offline</span>
+        <h3>Zero Internet Required</h3>
+        <p>
+          All worker profiles, daily attendance logs, and advance records are stored locally in Room SQLite — fast and reliable in the field.
+        </p>
+      </div>
+    </section>
+
+    <section class="build-card" id="build">
+      <div>
+        <h3>Build from source</h3>
+        <p>Clone the repository and assemble the debug APK with Gradle.</p>
+      </div>
+      <div class="code-box">
+        <span id="buildCmd">./gradlew assembleDebug</span>
+        <button class="copy-btn" onclick="copyBuildCmd(this)">Copy</button>
       </div>
     </section>
 
     <footer>
-      FarmHisab • Built with Kotlin, Jetpack Compose, and Room SQLite (Min SDK 26, Target SDK 35)
+      FarmHisab • <a href="https://github.com/sakhanamit/FarmHisab">github.com/sakhanamit/FarmHisab</a>
     </footer>
   </div>
+
+  <script>
+    const workers = [
+      { id: 1, name: "Chander Mohan", type: "PERMANENT", rate: "₹12,000/mo", att: "P", adv: 0 },
+      { id: 2, name: "Massi", type: "DAILY", rate: "₹450/day", att: "P", adv: 500 },
+      { id: 3, name: "Ramesh Kumar", type: "PERMANENT", rate: "₹10,000/mo", att: "H", adv: 0 },
+      { id: 4, name: "Suresh Patel", type: "DAILY", rate: "₹400/day", att: "A", adv: 200 }
+    ];
+    let selectedMonths = new Set(["Sep", "Oct", "Nov"]);
+    const monthData = {
+      Jan: [18, 4], Feb: [21, 6], Mar: [24, 5], Apr: [26, 8],
+      May: [22, 4], Jun: [25, 7], Jul: [28, 6], Aug: [27, 9],
+      Sep: [30, 8], Oct: [34, 10], Nov: [29, 7], Dec: [20, 5]
+    };
+
+    function renderTab(tab) {
+      const body = document.getElementById("phoneBody");
+      if (tab === "today") {
+        const present = workers.filter(w => w.att !== "A").length;
+        const adv = workers.reduce((s, w) => s + w.adv, 0);
+        body.innerHTML = `
+          <div class="m-card">
+            <div class="m-row">
+              <span style="color:var(--muted);font-weight:700">‹</span>
+              <span class="m-date-pill">Today • Sat, 28 Nov</span>
+              <span style="color:var(--muted);font-weight:700">›</span>
+            </div>
+            <div class="m-stat-grid">
+              <div class="m-stat" style="background:var(--green-tint)">
+                <div class="m-stat-label" style="color:var(--green)">Present</div>
+                <div class="m-stat-val" style="color:var(--forest)">${present} / ${workers.length}</div>
+              </div>
+              <div class="m-stat" style="background:var(--amber-tint)">
+                <div class="m-stat-label" style="color:var(--amber)">Advances</div>
+                <div class="m-stat-val">₹${adv}</div>
+              </div>
+            </div>
+          </div>
+          ${workers.map(w => `
+            <div class="m-card">
+              <div class="m-row">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <div class="m-avatar" style="background:${w.type==='PERMANENT'?'var(--blue-tint)':'var(--amber-tint)'};color:${w.type==='PERMANENT'?'var(--blue)':'var(--amber)'}">${w.name[0]}</div>
+                  <div>
+                    <div style="font-weight:700;font-size:0.82rem">${w.name}</div>
+                    <span class="m-badge" style="background:${w.type==='PERMANENT'?'var(--blue-tint)':'var(--amber-tint)'};color:${w.type==='PERMANENT'?'var(--blue)':'var(--amber)'}">${w.type} • ${w.rate}</span>
+                  </div>
+                </div>
+                <span style="font-size:0.7rem;font-weight:700;padding:3px 7px;border-radius:7px;background:${w.adv>0?'var(--amber-tint)':'var(--subtle)'};color:${w.adv>0?'var(--amber)':'var(--muted)'}">${w.adv>0?'₹'+w.adv:'Adv'}</span>
+              </div>
+              <div class="m-seg">
+                <button class="${w.att==='P'?'active-p':''}" onclick="setAtt(${w.id},'P')">P</button>
+                <button class="${w.att==='H'?'active-h':''}" onclick="setAtt(${w.id},'H')">½</button>
+                <button class="${w.att==='A'?'active-a':''}" onclick="setAtt(${w.id},'A')">A</button>
+              </div>
+            </div>
+          `).join("")}
+        `;
+      } else if (tab === "hisab") {
+        body.innerHTML = `
+          <div class="m-card">
+            <div class="m-row"><span class="m-date-pill">Nov 2026</span><span style="font-size:0.7rem;color:var(--muted)">Monthly Ledger</span></div>
+            <div style="margin-top:10px">
+              <div style="font-size:0.7rem;color:var(--muted)">Net Balance Due</div>
+              <div style="font-size:1.45rem;font-weight:800;color:var(--forest)">₹24,650</div>
+            </div>
+            <div class="m-row" style="background:var(--subtle);border-radius:10px;padding:8px 10px;margin-top:10px;font-size:0.72rem">
+              <span>Earned: <b>₹25,350</b></span>
+              <span style="color:var(--red)">Adv: <b>₹700</b></span>
+            </div>
+          </div>
+          ${workers.map((w, i) => `
+            <div class="m-card">
+              <div class="m-row">
+                <div>
+                  <div style="font-weight:700;font-size:0.82rem">${w.name}</div>
+                  <div style="font-size:0.68rem;color:var(--muted)">P:${20-i*2} • ½:${i} • A:${i}</div>
+                </div>
+                <div style="text-align:right">
+                  <div style="font-size:0.65rem;color:var(--muted)">Net Due</div>
+                  <div style="font-weight:800;color:var(--forest);font-size:0.9rem">₹${8500 - i*1400}</div>
+                </div>
+              </div>
+            </div>
+          `).join("")}
+        `;
+      } else if (tab === "crew") {
+        body.innerHTML = `
+          <div class="m-row" style="padding:2px 4px">
+            <span style="font-weight:800;font-size:0.95rem">Farm Crew</span>
+            <span class="m-date-pill">${workers.length} Active</span>
+          </div>
+          ${workers.map(w => `
+            <div class="m-card">
+              <div class="m-row">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <div class="m-avatar" style="background:${w.type==='PERMANENT'?'var(--blue-tint)':'var(--amber-tint)'};color:${w.type==='PERMANENT'?'var(--blue)':'var(--amber)'}">${w.name[0]}</div>
+                  <div>
+                    <div style="font-weight:700;font-size:0.82rem">${w.name}</div>
+                    <span class="m-badge" style="background:${w.type==='PERMANENT'?'var(--blue-tint)':'var(--amber-tint)'};color:${w.type==='PERMANENT'?'var(--blue)':'var(--amber)'}">${w.type} • ${w.rate}</span>
+                  </div>
+                </div>
+                <span style="font-size:0.8rem;color:var(--forest)">📞</span>
+              </div>
+            </div>
+          `).join("")}
+        `;
+      } else {
+        const list = Array.from(selectedMonths);
+        const totalW = list.reduce((s, m) => s + monthData[m][0] * 1000, 0);
+        const totalA = list.reduce((s, m) => s + monthData[m][1] * 1000, 0);
+        body.innerHTML = `
+          <div class="m-card">
+            <div class="m-row">
+              <span style="font-weight:800;font-size:0.82rem">Choose Months</span>
+              <span style="font-size:0.68rem;color:var(--forest);font-weight:700">${list.length} selected</span>
+            </div>
+            <div class="m-months">
+              ${Object.keys(monthData).map(m => `
+                <button class="m-month-btn ${selectedMonths.has(m)?'selected':''}" onclick="toggleM('${m}')">${m}</button>
+              `).join("")}
+            </div>
+          </div>
+          <div class="m-card">
+            <div style="font-size:0.68rem;color:var(--muted)">Net Balance Payable</div>
+            <div style="font-size:1.35rem;font-weight:800;color:var(--forest)">₹${(totalW - totalA).toLocaleString()}</div>
+            <div class="m-bars">
+              ${(list.length ? list : ["Nov"]).map(m => {
+                const [w, a] = monthData[m];
+                return `
+                  <div class="m-bar-group">
+                    <div class="m-bar-pair">
+                      <div class="m-bar-w" style="height:${Math.round(w*1.5)}px"></div>
+                      <div class="m-bar-a" style="height:${Math.round(a*1.5)}px"></div>
+                    </div>
+                    <div class="m-bar-lbl">${m}</div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    window.setAtt = (id, att) => {
+      const w = workers.find(x => x.id === id);
+      if (w) w.att = att;
+      renderTab("today");
+    };
+
+    window.toggleM = (m) => {
+      if (selectedMonths.has(m)) selectedMonths.delete(m);
+      else selectedMonths.add(m);
+      renderTab("reports");
+    };
+
+    document.querySelectorAll(".phone-nav button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".phone-nav button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderTab(btn.dataset.tab);
+      });
+    });
+
+    function copyBuildCmd(btn) {
+      navigator.clipboard.writeText(document.getElementById("buildCmd").textContent);
+      btn.textContent = "Copied!";
+      setTimeout(() => btn.textContent = "Copy", 1500);
+    }
+
+    renderTab("today");
+  </script>
 </body>
 </html>
