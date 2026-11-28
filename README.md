@@ -7,6 +7,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Android%20(API%2026%2B)-0C3B2E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-196F4E?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
 [![Database](https://img.shields.io/badge/Storage-Room%20SQLite-D97706?style=for-the-badge)](https://github.com/sakhanamit/FarmHisab)
+[![Download APK](https://img.shields.io/badge/Download-Release%20APK%20(1.2%20MB)-15803D?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk)
 
 </div>
 

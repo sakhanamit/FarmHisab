@@ -15,4 +15,5 @@
 *.jks
 *.keystore
 *.apk
+!FarmHisab-release.apk
 *.aab
