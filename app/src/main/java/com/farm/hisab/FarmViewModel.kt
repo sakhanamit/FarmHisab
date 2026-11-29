@@ -184,18 +184,7 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    init {
-        viewModelScope.launch(Dispatchers.IO) {
-            dao.getAllWorkers().firstOrNull()?.let { list ->
-                if (list.isEmpty()) {
-                    dao.saveWorker(Worker(name = "Chander Mohan", phone = "9105730272", type = "PERMANENT", rate = 12000.0))
-                    dao.saveWorker(Worker(name = "Massi", phone = "9876543210", type = "TEMPORARY", rate = 450.0))
-                    dao.saveWorker(Worker(name = "Ramesh Kumar", phone = "9876543211", type = "PERMANENT", rate = 10000.0))
-                    dao.saveWorker(Worker(name = "Suresh Patel", phone = "9876543212", type = "TEMPORARY", rate = 400.0))
-                }
-            }
-        }
-    }
+    // Fresh installations start with an empty crew list.
 
     fun saveLog(date: String, workerId: Int, attendance: Double, advancePaid: Double, notes: String = "", otHours: Double = 0.0) {
         viewModelScope.launch(Dispatchers.IO) {

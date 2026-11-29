@@ -28,9 +28,9 @@ Managing farm labor across permanent staff and daily-wage workers shouldn't requ
     <td width="50%" valign="top">
       <h3>Welcome &amp; Home</h3>
       <ul>
-        <li>Warm launch <strong>Welcome</strong> screen with thank-you note</li>
+        <li>Fresh-install <strong>How FarmHisab Works</strong> guide &amp; thank-you note</li>
         <li>Live <strong>Present Today</strong> and <strong>Month Net Due</strong> metrics</li>
-        <li>One-tap <strong>Quick Access</strong> tiles &amp; active crew preview</li>
+        <li>One-tap <strong>Quick Access</strong> tiles &amp; empty-crew onboarding</li>
       </ul>
     </td>
     <td width="50%" valign="top">
@@ -52,12 +52,12 @@ Managing farm labor across permanent staff and daily-wage workers shouldn't requ
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>Multi-Month Reports</h3>
+      <h3>Per-Worker Reports (PDF &amp; Excel)</h3>
       <ul>
-        <li>12-month toggle grid &amp; quick presets (<code>1M</code>, <code>3M</code>, <code>6M</code>, <code>Year</code>)</li>
-        <li><strong>Date-wise Logs</strong> &amp; <strong>By Worker</strong> views with <strong>Date / Attendance / Advance</strong> sorting</li>
-        <li>Filter by <strong>Present</strong>, <strong>Half Day</strong>, <strong>Absent</strong>, or <strong>Payments</strong></li>
-        <li>Wages vs. Advances bar chart &amp; <strong>Text / CSV</strong> export</li>
+        <li>Select any worker from your crew and choose 1 or more months</li>
+        <li><strong>Brief Summary</strong>: Total Present, Absent, Half Days &amp; Payments</li>
+        <li><strong>Detailed Report</strong>: Summary + Absent dates, Half-Day dates &amp; Payments in ascending date order</li>
+        <li>Export and share directly as <strong>PDF</strong> or <strong>Excel (CSV)</strong></li>
       </ul>
     </td>
   </tr>

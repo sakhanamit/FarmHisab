@@ -1,232 +1,58 @@
 package com.farm.hisab.ui.screens
 
-import android.content.Intent
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.farm.hisab.DailyLog
-import com.farm.hisab.FarmViewModel
-import com.farm.hisab.Worker
+import androidx.compose.ui.unit.sp
+import com.farm.hisab.*
 import com.farm.hisab.ui.components.*
 import com.farm.hisab.ui.theme.*
-import java.text.SimpleDateFormat
-import java.util.*
-import kotlin.math.max
-
-private data class MonthChartPoint(
-    val yearMonth: String,
-    val label: String,
-    val gross: Double,
-    val advance: Double
-)
-
-private enum class ReportSortBy(val label: String) {
-    DATE("Date"),
-    ATTENDANCE("Attendance"),
-    ADVANCE("Advance")
-}
-
-private enum class ReportViewMode(val label: String) {
-    BY_DATE("Date-wise Logs"),
-    BY_WORKER("By Worker")
-}
-
-private enum class DateEntryFilter(val label: String) {
-    ALL("All"),
-    PRESENT("Present"),
-    HALF("Half Day"),
-    ABSENT("Absent"),
-    PAYMENTS("Payments")
-}
-
-private data class ReportDateRow(
-    val log: DailyLog,
-    val worker: Worker,
-    val prettyDate: String
-)
 
 @Composable
 fun ReportsScreen(viewModel: FarmViewModel) {
+    val workers by viewModel.workers.collectAsState()
     val reportMonths by viewModel.reportMonths.collectAsState()
     val reportLogs by viewModel.reportLogs.collectAsState()
-    val workers by viewModel.workers.collectAsState()
-    val summaries by viewModel.reportSummaries.collectAsState()
-    val overallStats by viewModel.reportOverallStats.collectAsState()
     val context = LocalContext.current
 
-    var sortBy by remember { mutableStateOf(ReportSortBy.DATE) }
-    var sortDescending by remember { mutableStateOf(true) }
-    var viewMode by remember { mutableStateOf(ReportViewMode.BY_DATE) }
-    var dateFilter by remember { mutableStateOf(DateEntryFilter.ALL) }
+    var selectedWorkerId by remember(workers) {
+        mutableStateOf(workers.firstOrNull()?.id)
+    }
+    var reportType by remember { mutableStateOf(WorkerReportType.BRIEF) }
 
-    val rawDateFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
-    val prettyDateFmt = remember { SimpleDateFormat("EEE, dd MMM yyyy", Locale.getDefault()) }
-
-    fun formatPrettyDate(dateStr: String): String {
-        return try {
-            val d = rawDateFmt.parse(dateStr)
-            if (d != null) prettyDateFmt.format(d) else dateStr
-        } catch (_: Exception) {
-            dateStr
-        }
+    val selectedWorker = remember(workers, selectedWorkerId) {
+        workers.find { it.id == selectedWorkerId } ?: workers.firstOrNull()
     }
 
-    val periodLabel = remember(reportMonths) {
-        when {
-            reportMonths.isEmpty() -> "No months selected"
-            reportMonths.size == 1 -> formatYearMonthLabel(reportMonths.first())
-            else -> "${reportMonths.size} Months (${formatYearMonthLabel(reportMonths.first())} – ${formatYearMonthLabel(reportMonths.last())})"
-        }
-    }
-
-    val chartPoints = remember(reportMonths, reportLogs, workers) {
-        val workerMap = workers.associateBy { it.id }
-        reportMonths.map { ym ->
-            val logs = reportLogs.filter { it.date.startsWith(ym) }
-            val gross = logs.sumOf { log ->
-                val w = workerMap[log.workerId]
-                if (w == null) 0.0
-                else if (w.type == "PERMANENT" || w.type == "REGULAR") (w.rate / 30.0) * log.attendance
-                else w.rate * log.attendance
-            }
-            val adv = logs.sumOf { it.advancePaid }
-            val monthIdx = (ym.substringAfter("-").toIntOrNull() ?: 1) - 1
-            MonthChartPoint(
-                yearMonth = ym,
-                label = MONTH_NAMES.getOrElse(monthIdx) { ym },
-                gross = gross,
-                advance = adv
+    val reportData = remember(selectedWorker, reportMonths, reportType, reportLogs) {
+        if (selectedWorker != null && reportMonths.isNotEmpty()) {
+            ReportExporter.buildReportData(
+                worker = selectedWorker,
+                selectedMonths = reportMonths,
+                reportType = reportType,
+                allReportLogs = reportLogs
             )
-        }
-    }
-
-    // Last log date per worker for By Worker view
-    val lastDateByWorker = remember(reportLogs) {
-        reportLogs.groupBy { it.workerId }.mapValues { (_, list) ->
-            list.maxOfOrNull { it.date } ?: ""
-        }
-    }
-
-    // Filtered & Sorted Date-wise Rows
-    val sortedDateRows = remember(reportLogs, workers, dateFilter, sortBy, sortDescending) {
-        val workerMap = workers.associateBy { it.id }
-        val rows = reportLogs.mapNotNull { log ->
-            val w = workerMap[log.workerId] ?: return@mapNotNull null
-            val matches = when (dateFilter) {
-                DateEntryFilter.ALL -> true
-                DateEntryFilter.PRESENT -> log.attendance == 1.0
-                DateEntryFilter.HALF -> log.attendance == 0.5
-                DateEntryFilter.ABSENT -> log.attendance == 0.0
-                DateEntryFilter.PAYMENTS -> log.advancePaid > 0.0
-            }
-            if (!matches) return@mapNotNull null
-            ReportDateRow(log = log, worker = w, prettyDate = formatPrettyDate(log.date))
-        }
-        val comparator = when (sortBy) {
-            ReportSortBy.DATE -> compareBy<ReportDateRow> { it.log.date }.thenBy { it.worker.name }
-            ReportSortBy.ATTENDANCE -> compareBy<ReportDateRow> { it.log.attendance }.thenBy { it.log.date }
-            ReportSortBy.ADVANCE -> compareBy<ReportDateRow> { it.log.advancePaid }.thenBy { it.log.date }
-        }
-        if (sortDescending) rows.sortedWith(comparator.reversed()) else rows.sortedWith(comparator)
-    }
-
-    // Sorted Worker Summaries
-    val sortedSummaries = remember(summaries, lastDateByWorker, sortBy, sortDescending) {
-        val comparator = when (sortBy) {
-            ReportSortBy.DATE -> compareBy<com.farm.hisab.WorkerMonthlySummary> { lastDateByWorker[it.worker.id] ?: "" }
-                .thenBy { it.worker.name }
-            ReportSortBy.ATTENDANCE -> compareBy<com.farm.hisab.WorkerMonthlySummary> { it.totalAttendanceDays }
-                .thenBy { it.worker.name }
-            ReportSortBy.ADVANCE -> compareBy<com.farm.hisab.WorkerMonthlySummary> { it.totalAdvancePaid }
-                .thenBy { it.worker.name }
-        }
-        if (sortDescending) summaries.sortedWith(comparator.reversed()) else summaries.sortedWith(comparator)
-    }
-
-    fun onSelectSort(option: ReportSortBy) {
-        if (sortBy == option) {
-            sortDescending = !sortDescending
-        } else {
-            sortBy = option
-            sortDescending = true
-        }
-    }
-
-    fun shareTextReport() {
-        val sb = StringBuilder()
-        sb.append("FARM HISAB REPORT\n")
-        sb.append("Period: ${reportMonths.joinToString(", ") { formatYearMonthLabel(it) }}\n")
-        sb.append("Sorted by: ${sortBy.label} (${if (sortDescending) "High-Low" else "Low-High"})\n")
-        sb.append("------------------------------------\n")
-        sb.append("Total Days Worked: ${overallStats.totalDaysWorked} days\n")
-        sb.append("Full: ${overallStats.totalFullDays} | Half: ${overallStats.totalHalfDays} | Absent: ${overallStats.totalAbsences}\n")
-        sb.append("Gross Payroll: ₹${overallStats.totalGrossPayable.toInt()}\n")
-        sb.append("Advances Paid: ₹${overallStats.totalAdvanceGiven.toInt()}\n")
-        sb.append("Net Balance Due: ₹${overallStats.totalNetPayable.toInt()}\n\n")
-        sb.append("WORKER BREAKDOWN:\n")
-        sortedSummaries.forEach { s ->
-            sb.append("• ${s.worker.name} (${s.worker.type}): ${s.totalAttendanceDays}d | Earned ₹${s.grossSalary.toInt()} | Adv ₹${s.totalAdvancePaid.toInt()} | Due ₹${s.netPayable.toInt()}\n")
-        }
-        if (sortedDateRows.isNotEmpty()) {
-            sb.append("\nDATE-WISE LOGS:\n")
-            sortedDateRows.forEach { row ->
-                val status = when (row.log.attendance) {
-                    1.0 -> "P"
-                    0.5 -> "½"
-                    else -> "A"
-                }
-                sb.append("• ${row.log.date} | ${row.worker.name} | $status | Adv ₹${row.log.advancePaid.toInt()}\n")
-            }
-        }
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            action = Intent.ACTION_SEND
-            putExtra(Intent.EXTRA_TEXT, sb.toString())
-            type = "text/plain"
-        }
-        context.startActivity(Intent.createChooser(intent, "Share Farm Report"))
-    }
-
-    fun shareCsvReport() {
-        val sb = StringBuilder()
-        sb.append("Date,Worker,Type,Attendance,AdvancePaid,Notes\n")
-        sortedDateRows.forEach { row ->
-            val status = when (row.log.attendance) {
-                1.0 -> "Present (1.0)"
-                0.5 -> "Half (0.5)"
-                else -> "Absent (0.0)"
-            }
-            sb.append("${row.log.date},\"${row.worker.name}\",${row.worker.type},$status,${row.log.advancePaid.toInt()},\"${row.log.notes}\"\n")
-        }
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            action = Intent.ACTION_SEND
-            putExtra(Intent.EXTRA_SUBJECT, "FarmHisab_${reportMonths.joinToString("_")}.csv")
-            putExtra(Intent.EXTRA_TEXT, sb.toString())
-            type = "text/plain"
-        }
-        context.startActivity(Intent.createChooser(intent, "Export CSV Report"))
+        } else null
     }
 
     LazyColumn(
@@ -236,7 +62,61 @@ fun ReportsScreen(viewModel: FarmViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp)
     ) {
-        // Multi-Month Selector
+        // 1. Choose Worker
+        item {
+            LedgerCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "1. Select Worker",
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        color = SlateInk
+                    )
+
+                    if (workers.isEmpty()) {
+                        Text("No active workers found. Add a worker first.", color = MutedInk)
+                    } else {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(workers, key = { it.id }) { worker ->
+                                val isSelected = selectedWorker?.id == worker.id
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { selectedWorkerId = worker.id },
+                                    color = if (isSelected) ForestPrimary else SubtleSurface,
+                                    border = if (isSelected) null else BorderStroke(1.dp, CardBorder),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        WorkerAvatar(worker, sizeDp = 28)
+                                        Column {
+                                            Text(
+                                                text = worker.name,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSelected) Color.White else SlateInk
+                                            )
+                                            Text(
+                                                text = if (worker.type == "PERMANENT" || worker.type == "REGULAR") "Permanent" else "Daily",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isSelected) ForestTint else MutedInk
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Choose Months
         item {
             MultiMonthSelectorCard(
                 selectedMonths = reportMonths,
@@ -246,7 +126,54 @@ fun ReportsScreen(viewModel: FarmViewModel) {
             )
         }
 
-        if (reportMonths.isEmpty()) {
+        // 3. Choose Report Type
+        item {
+            LedgerCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "3. Report Type",
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        color = SlateInk
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SubtleSurface)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        WorkerReportType.entries.forEach { type ->
+                            val active = reportType == type
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable { reportType = type },
+                                color = if (active) CardSurface else Color.Transparent,
+                                shadowElevation = if (active) 1.dp else 0.dp,
+                                shape = RoundedCornerShape(9.dp)
+                            ) {
+                                Text(
+                                    text = type.label,
+                                    modifier = Modifier.padding(vertical = 9.dp),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) ForestPrimary else MutedInk
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Report Preview & Export
+        if (reportData == null) {
             item {
                 LedgerCard {
                     Column(
@@ -257,440 +184,227 @@ fun ReportsScreen(viewModel: FarmViewModel) {
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Default.Assessment, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(36.dp))
-                        Text("Select one or more months above", style = MaterialTheme.typography.titleMedium, color = SlateInk)
-                        Text("Tap any month tile or use a quick preset to generate your report.", style = MaterialTheme.typography.bodyMedium, color = MutedInk)
+                        Text("Select a worker and at least one month", style = MaterialTheme.typography.titleMedium, color = SlateInk)
+                        Text("Your Brief Summary or Detailed Report will appear here.", style = MaterialTheme.typography.bodyMedium, color = MutedInk)
                     }
                 }
             }
         } else {
-            // Summary & Bar Chart Card
+            // Summary Card (Shown for both Brief Summary and Detailed Report)
             item {
-                LedgerCard {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("Net Balance Payable", style = MaterialTheme.typography.labelMedium, color = MutedInk)
+                WorkerReportSummaryCard(data = reportData)
+            }
+
+            // Detailed Sections (Ascending Date Order)
+            if (reportData.reportType == WorkerReportType.DETAILED) {
+                item {
+                    DetailedDatesSectionCard(
+                        title = "Absent Dates (${reportData.absentLogs.size})",
+                        emptyText = "No absences in selected months.",
+                        badgeBg = AbsentTint,
+                        badgeFg = AbsentRed,
+                        logs = reportData.absentLogs,
+                        showAmount = false
+                    )
+                }
+
+                item {
+                    DetailedDatesSectionCard(
+                        title = "Half-Day Dates (${reportData.halfDayLogs.size})",
+                        emptyText = "No half days in selected months.",
+                        badgeBg = HalfTint,
+                        badgeFg = HalfAmber,
+                        logs = reportData.halfDayLogs,
+                        showAmount = false
+                    )
+                }
+
+                item {
+                    DetailedDatesSectionCard(
+                        title = "Payments (${reportData.paymentLogs.size})",
+                        emptyText = "No payments recorded in selected months.",
+                        badgeBg = AmberTint,
+                        badgeFg = TemporaryOrange,
+                        logs = reportData.paymentLogs,
+                        showAmount = true
+                    )
+                }
+            }
+
+            // Share PDF / Excel Buttons
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { ReportExporter.sharePdf(context, reportData) },
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Share PDF", fontWeight = FontWeight.Bold)
+                    }
+
+                    OutlinedButton(
+                        onClick = { ReportExporter.shareExcelCsv(context, reportData) },
+                        border = BorderStroke(1.dp, ForestPrimary),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Default.TableChart, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Share Excel", color = ForestPrimary, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WorkerReportSummaryCard(data: WorkerReportData) {
+    LedgerCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    WorkerAvatar(data.worker, sizeDp = 40)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(data.worker.name, style = MaterialTheme.typography.titleMedium, color = SlateInk)
+                        Text(
+                            text = data.selectedMonths.joinToString(", ") { formatYearMonthLabel(it) },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ForestAccent
+                        )
+                    }
+                }
+                Surface(shape = RoundedCornerShape(10.dp), color = ForestTint) {
+                    Text(
+                        text = data.reportType.label,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ForestPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = PresentTint) {
+                    Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Present", style = MaterialTheme.typography.labelSmall, color = PresentGreen)
+                        Text("${data.presentCount}", style = MaterialTheme.typography.titleLarge, color = PresentGreen, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = HalfTint) {
+                    Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Half Day", style = MaterialTheme.typography.labelSmall, color = HalfAmber)
+                        Text("${data.halfDayCount}", style = MaterialTheme.typography.titleLarge, color = HalfAmber, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = AbsentTint) {
+                    Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Absent", style = MaterialTheme.typography.labelSmall, color = AbsentRed)
+                        Text("${data.absentCount}", style = MaterialTheme.typography.titleLarge, color = AbsentRed, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SubtleSurface)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Total Days Worked", style = MaterialTheme.typography.bodyMedium, color = MutedInk)
+                    Text("${data.totalDaysWorked} days", fontWeight = FontWeight.Bold, color = SlateInk)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Gross Wages", style = MaterialTheme.typography.bodyMedium, color = MutedInk)
+                    Text("₹${data.grossSalary.toInt()}", fontWeight = FontWeight.Bold, color = SlateInk)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Total Payments", style = MaterialTheme.typography.bodyMedium, color = MutedInk)
+                    Text("₹${data.totalPayments.toInt()}", fontWeight = FontWeight.Bold, color = HarvestAmber)
+                }
+                HorizontalDivider(color = CardBorder)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Net Balance Due", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SlateInk)
+                    Text(
+                        text = "₹${data.netPayable.toInt()}",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (data.netPayable >= 0) ForestPrimary else AbsentRed
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DetailedDatesSectionCard(
+    title: String,
+    emptyText: String,
+    badgeBg: Color,
+    badgeFg: Color,
+    logs: List<DailyLog>,
+    showAmount: Boolean
+) {
+    LedgerCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SlateInk)
+
+            if (logs.isEmpty()) {
+                Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = MutedInk)
+            } else {
+                logs.forEachIndexed { idx, log ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Surface(shape = RoundedCornerShape(8.dp), color = badgeBg) {
                                 Text(
-                                    text = "₹${overallStats.totalNetPayable.toInt()}",
-                                    style = MaterialTheme.typography.headlineLarge,
-                                    color = ForestPrimary
-                                )
-                            }
-                            Surface(shape = RoundedCornerShape(20.dp), color = ForestTint) {
-                                Text(
-                                    text = periodLabel,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    text = ReportExporter.formatDate(log.date),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ForestPrimary
+                                    color = badgeFg,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(SubtleSurface)
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text("Gross Wages", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                                Text("₹${overallStats.totalGrossPayable.toInt()}", style = MaterialTheme.typography.titleMedium, color = SlateInk, fontWeight = FontWeight.Bold)
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("Advances Paid", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                                Text("₹${overallStats.totalAdvanceGiven.toInt()}", style = MaterialTheme.typography.titleMedium, color = HarvestAmber, fontWeight = FontWeight.Bold)
+                            if (log.notes.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(log.notes, style = MaterialTheme.typography.labelSmall, color = MutedInk)
                             }
                         }
 
-                        if (chartPoints.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("Monthly Comparison", style = MaterialTheme.typography.labelMedium, color = SlateInk, fontWeight = FontWeight.SemiBold)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(ForestAccent))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Wages", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                                        }
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(HarvestAmber))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Advance", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                                        }
-                                    }
-                                }
-
-                                val maxVal = max(1.0, chartPoints.maxOf { max(it.gross, it.advance) })
-                                Canvas(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(110.dp)
-                                ) {
-                                    val count = chartPoints.size
-                                    val groupWidth = size.width / count
-                                    val barWidth = (groupWidth * 0.28f).coerceAtMost(24.dp.toPx())
-                                    val gap = 4.dp.toPx()
-
-                                    chartPoints.forEachIndexed { idx, pt ->
-                                        val centerX = groupWidth * idx + groupWidth / 2f
-                                        val grossH = ((pt.gross / maxVal) * (size.height - 8.dp.toPx())).toFloat().coerceAtLeast(4.dp.toPx())
-                                        val advH = ((pt.advance / maxVal) * (size.height - 8.dp.toPx())).toFloat().coerceAtLeast(if (pt.advance > 0) 4.dp.toPx() else 0f)
-
-                                        drawRoundRect(
-                                            color = ForestAccent,
-                                            topLeft = Offset(centerX - barWidth - gap / 2f, size.height - grossH),
-                                            size = Size(barWidth, grossH),
-                                            cornerRadius = CornerRadius(6f, 6f)
-                                        )
-                                        if (advH > 0f) {
-                                            drawRoundRect(
-                                                color = HarvestAmber,
-                                                topLeft = Offset(centerX + gap / 2f, size.height - advH),
-                                                size = Size(barWidth, advH),
-                                                cornerRadius = CornerRadius(6f, 6f)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Row(modifier = Modifier.fillMaxWidth()) {
-                                    chartPoints.forEach { pt ->
-                                        Text(
-                                            text = pt.label,
-                                            modifier = Modifier.weight(1f),
-                                            textAlign = TextAlign.Center,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MutedInk
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Attendance Ratio & Export Card
-            item {
-                LedgerCard {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Attendance Breakdown", style = MaterialTheme.typography.titleMedium, color = SlateInk)
-                            Text("${overallStats.totalDaysWorked} days", style = MaterialTheme.typography.labelMedium, color = ForestPrimary, fontWeight = FontWeight.Bold)
-                        }
-
-                        val totalLogs = (overallStats.totalFullDays + overallStats.totalHalfDays + overallStats.totalAbsences).coerceAtLeast(1)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(10.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(SubtleSurface)
-                        ) {
-                            if (overallStats.totalFullDays > 0) {
-                                Box(modifier = Modifier.weight(overallStats.totalFullDays.toFloat() / totalLogs).fillMaxHeight().background(PresentGreen))
-                            }
-                            if (overallStats.totalHalfDays > 0) {
-                                Box(modifier = Modifier.weight(overallStats.totalHalfDays.toFloat() / totalLogs).fillMaxHeight().background(HalfAmber))
-                            }
-                            if (overallStats.totalAbsences > 0) {
-                                Box(modifier = Modifier.weight(overallStats.totalAbsences.toFloat() / totalLogs).fillMaxHeight().background(AbsentRed))
-                            }
-                        }
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = PresentTint) {
-                                Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Full (P)", style = MaterialTheme.typography.labelSmall, color = PresentGreen)
-                                    Text("${overallStats.totalFullDays}", style = MaterialTheme.typography.titleLarge, color = PresentGreen, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = HalfTint) {
-                                Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Half (½)", style = MaterialTheme.typography.labelSmall, color = HalfAmber)
-                                    Text("${overallStats.totalHalfDays}", style = MaterialTheme.typography.titleLarge, color = HalfAmber, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = AbsentTint) {
-                                Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Absent (A)", style = MaterialTheme.typography.labelSmall, color = AbsentRed)
-                                    Text("${overallStats.totalAbsences}", style = MaterialTheme.typography.titleLarge, color = AbsentRed, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = { shareTextReport() },
-                                colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Share Report", fontWeight = FontWeight.SemiBold)
-                            }
-                            OutlinedButton(
-                                onClick = { shareCsvReport() },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.TableChart, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Export CSV", color = ForestPrimary, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // View Mode + Sort Controls Card
-            item {
-                LedgerCard {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // Segmented View Mode Toggle: Date-wise Logs | By Worker
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(SubtleSurface)
-                                .padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            ReportViewMode.entries.forEach { mode ->
-                                val active = viewMode == mode
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .clickable { viewMode = mode },
-                                    color = if (active) CardSurface else Color.Transparent,
-                                    shadowElevation = if (active) 1.dp else 0.dp,
-                                    shape = RoundedCornerShape(9.dp)
-                                ) {
-                                    Text(
-                                        text = mode.label,
-                                        modifier = Modifier.padding(vertical = 8.dp),
-                                        textAlign = TextAlign.Center,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) ForestPrimary else MutedInk
-                                    )
-                                }
-                            }
-                        }
-
-                        // Sort By Pills: Date | Attendance | Advance
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.SwapVert, contentDescription = "Sort", tint = MutedInk, modifier = Modifier.size(18.dp))
-                            Text("Sort:", style = MaterialTheme.typography.labelMedium, color = MutedInk)
-                            ReportSortBy.entries.forEach { option ->
-                                val active = sortBy == option
-                                val arrow = if (active) (if (sortDescending) " ↓" else " ↑") else ""
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { onSelectSort(option) },
-                                    color = if (active) ForestPrimary else SubtleSurface,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text(
-                                        text = "${option.label}$arrow",
-                                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 6.dp),
-                                        textAlign = TextAlign.Center,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (active) Color.White else SlateInk,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-
-                        // Entry Filter Pills for Date-wise Logs (All / Present / Half Day / Absent / Payments)
-                        if (viewMode == ReportViewMode.BY_DATE) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                DateEntryFilter.entries.forEach { filter ->
-                                    val active = dateFilter == filter
-                                    Surface(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable { dateFilter = filter },
-                                        color = if (active) ForestTint else SubtleSurface,
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text(
-                                            text = filter.label,
-                                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
-                                            textAlign = TextAlign.Center,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (active) ForestPrimary else MutedInk,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-
-                            val totalPaymentsShown = sortedDateRows.sumOf { it.log.advancePaid }.toInt()
+                        if (showAmount) {
                             Text(
-                                text = "Showing ${sortedDateRows.size} entries • ₹$totalPaymentsShown payments",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MutedInk
+                                text = "₹${log.advancePaid.toInt()}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = HarvestAmber
                             )
                         }
                     }
-                }
-            }
-
-            if (viewMode == ReportViewMode.BY_DATE) {
-                if (sortedDateRows.isEmpty()) {
-                    item {
-                        LedgerCard {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(28.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("No attendance or advance logs in selected months", color = MutedInk)
-                            }
-                        }
-                    }
-                } else {
-                    items(sortedDateRows, key = { "${it.log.date}_${it.log.workerId}" }) { row ->
-                        val (attLabel, attBg, attFg) = when (row.log.attendance) {
-                            1.0 -> Triple("Present (P)", PresentTint, PresentGreen)
-                            0.5 -> Triple("Half Day (½)", HalfTint, HalfAmber)
-                            else -> Triple("Absent (A)", AbsentTint, AbsentRed)
-                        }
-                        LedgerCard {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(shape = RoundedCornerShape(8.dp), color = ForestTint) {
-                                        Text(
-                                            text = row.prettyDate,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = ForestPrimary,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    Surface(shape = RoundedCornerShape(8.dp), color = attBg) {
-                                        Text(
-                                            text = attLabel,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = attFg,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        WorkerAvatar(row.worker, sizeDp = 36)
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text(row.worker.name, style = MaterialTheme.typography.titleMedium, color = SlateInk)
-                                            if (row.log.notes.isNotBlank()) {
-                                                Text(row.log.notes, style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                                            }
-                                        }
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text("Advance", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                                        Text(
-                                            text = "₹${row.log.advancePaid.toInt()}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (row.log.advancePaid > 0) HarvestAmber else MutedInk
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                items(sortedSummaries, key = { it.worker.id }) { s ->
-                    val lastDate = lastDateByWorker[s.worker.id]
-                    LedgerCard {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                    WorkerAvatar(s.worker, sizeDp = 38)
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(s.worker.name, style = MaterialTheme.typography.titleMedium, color = SlateInk)
-                                        Text(
-                                            text = "${s.totalAttendanceDays} days (P:${s.fullDaysCount} ½:${s.halfDaysCount} A:${s.absentDaysCount})",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MutedInk
-                                        )
-                                        if (!lastDate.isNullOrBlank()) {
-                                            Text(
-                                                text = "Latest log: ${formatPrettyDate(lastDate)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = ForestAccent
-                                            )
-                                        }
-                                    }
-                                }
-                                Text(
-                                    text = "₹${s.netPayable.toInt()}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (s.netPayable >= 0) ForestPrimary else AbsentRed
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(SubtleSurface)
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Earned: ₹${s.grossSalary.toInt()}", style = MaterialTheme.typography.labelMedium, color = SlateInk)
-                                Text("Advance: ₹${s.totalAdvancePaid.toInt()}", style = MaterialTheme.typography.labelMedium, color = AbsentRed)
-                            }
-                        }
+                    if (idx < logs.lastIndex) {
+                        HorizontalDivider(color = CardBorder)
                     }
                 }
             }

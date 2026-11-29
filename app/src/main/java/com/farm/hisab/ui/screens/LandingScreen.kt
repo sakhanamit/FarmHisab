@@ -202,7 +202,41 @@ fun LandingScreen(
             }
         }
 
-        if (workers.isNotEmpty()) {
+        if (workers.isEmpty()) {
+            item {
+                LedgerCard {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "No workers added yet",
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = SlateInk
+                        )
+                        Text(
+                            text = "Start by adding your Permanent or Daily Wage farm workers to mark attendance and track hisab.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MutedInk
+                        )
+                        Button(
+                            onClick = onAddWorker,
+                            colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Add First Worker", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        } else {
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

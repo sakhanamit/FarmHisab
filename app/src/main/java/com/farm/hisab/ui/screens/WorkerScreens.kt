@@ -27,7 +27,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.farm.hisab.DailyLog
 import com.farm.hisab.FarmViewModel
+import com.farm.hisab.ReportExporter
 import com.farm.hisab.Worker
+import com.farm.hisab.WorkerReportType
 import com.farm.hisab.ui.components.*
 import com.farm.hisab.ui.theme.*
 import java.text.SimpleDateFormat
@@ -272,17 +274,20 @@ fun WorkerReportScreen(
     BackHandler { onBack() }
 
     val reportMonths by viewModel.reportMonths.collectAsState()
-    val summary by viewModel.selectedWorkerReportSummary.collectAsState()
+    val reportLogs by viewModel.reportLogs.collectAsState()
     val context = LocalContext.current
 
-    fun shareWorkerReport() {
-        val monthsStr = if (reportMonths.isEmpty()) "No months" else reportMonths.joinToString(", ") { formatYearMonthLabel(it) }
-        val text = "Worker Report: ${worker.name}\nMonths: $monthsStr\nPresent: ${summary?.fullDaysCount ?: 0} | Half: ${summary?.halfDaysCount ?: 0} | Absent: ${summary?.absentDaysCount ?: 0}\nTotal Days: ${summary?.totalAttendanceDays ?: 0.0}\nTotal Earnings: ₹${summary?.grossSalary?.toInt() ?: 0}\nTotal Advance: ₹${summary?.totalAdvancePaid?.toInt() ?: 0}\nNet Balance Due: ₹${summary?.netPayable?.toInt() ?: 0}"
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, text)
-        }
-        context.startActivity(Intent.createChooser(sendIntent, "Share Worker Report"))
+    var reportType by remember { mutableStateOf(WorkerReportType.BRIEF) }
+
+    val reportData = remember(worker, reportMonths, reportType, reportLogs) {
+        if (reportMonths.isNotEmpty()) {
+            ReportExporter.buildReportData(
+                worker = worker,
+                selectedMonths = reportMonths,
+                reportType = reportType,
+                allReportLogs = reportLogs
+            )
+        } else null
     }
 
     Scaffold(
@@ -306,19 +311,30 @@ fun WorkerReportScreen(
             )
         },
         bottomBar = {
-            Surface(color = CardSurface, shadowElevation = 4.dp) {
-                Button(
-                    onClick = { shareWorkerReport() },
-                    colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                        .height(48.dp)
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Share Report", fontWeight = FontWeight.Bold)
+            if (reportData != null) {
+                Surface(color = CardSurface, shadowElevation = 4.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = { com.farm.hisab.ReportExporter.sharePdf(context, reportData) },
+                            colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(46.dp)
+                        ) {
+                            Text("Share PDF", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { com.farm.hisab.ReportExporter.shareExcelCsv(context, reportData) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(46.dp)
+                        ) {
+                            Text("Share Excel", color = ForestPrimary, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
@@ -342,49 +358,72 @@ fun WorkerReportScreen(
 
             item {
                 LedgerCard {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Attendance Summary", style = MaterialTheme.typography.titleMedium, color = SlateInk)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = PresentTint) {
-                                Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Full (P)", style = MaterialTheme.typography.labelMedium, color = PresentGreen)
-                                    Text("${summary?.fullDaysCount ?: 0}", style = MaterialTheme.typography.titleLarge, color = PresentGreen, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = HalfTint) {
-                                Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Half (½)", style = MaterialTheme.typography.labelMedium, color = HalfAmber)
-                                    Text("${summary?.halfDaysCount ?: 0}", style = MaterialTheme.typography.titleLarge, color = HalfAmber, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = AbsentTint) {
-                                Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Absent (A)", style = MaterialTheme.typography.labelMedium, color = AbsentRed)
-                                    Text("${summary?.absentDaysCount ?: 0}", style = MaterialTheme.typography.titleLarge, color = AbsentRed, fontWeight = FontWeight.Bold)
-                                }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SubtleSurface)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        com.farm.hisab.WorkerReportType.entries.forEach { type ->
+                            val active = reportType == type
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable { reportType = type },
+                                color = if (active) CardSurface else Color.Transparent,
+                                shadowElevation = if (active) 1.dp else 0.dp,
+                                shape = RoundedCornerShape(9.dp)
+                            ) {
+                                Text(
+                                    text = type.label,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) ForestPrimary else MutedInk
+                                )
                             }
                         }
+                    }
+                }
+            }
 
-                        HorizontalDivider(color = CardBorder)
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Total Earnings", color = MutedInk)
-                            Text("₹${String.format(Locale.getDefault(), "%.2f", summary?.grossSalary ?: 0.0)}", fontWeight = FontWeight.Bold, color = SlateInk)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Advance Paid", color = MutedInk)
-                            Text("₹${String.format(Locale.getDefault(), "%.2f", summary?.totalAdvancePaid ?: 0.0)}", fontWeight = FontWeight.Bold, color = AbsentRed)
-                        }
-                        HorizontalDivider(color = CardBorder)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Net Balance Due", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SlateInk)
-                            Text(
-                                text = "₹${String.format(Locale.getDefault(), "%.2f", summary?.netPayable ?: 0.0)}",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if ((summary?.netPayable ?: 0.0) >= 0) ForestPrimary else AbsentRed
-                            )
-                        }
+            if (reportData != null) {
+                item { WorkerReportSummaryCard(data = reportData) }
+                if (reportData.reportType == com.farm.hisab.WorkerReportType.DETAILED) {
+                    item {
+                        DetailedDatesSectionCard(
+                            title = "Absent Dates (${reportData.absentLogs.size})",
+                            emptyText = "No absences in selected months.",
+                            badgeBg = AbsentTint,
+                            badgeFg = AbsentRed,
+                            logs = reportData.absentLogs,
+                            showAmount = false
+                        )
+                    }
+                    item {
+                        DetailedDatesSectionCard(
+                            title = "Half-Day Dates (${reportData.halfDayLogs.size})",
+                            emptyText = "No half days in selected months.",
+                            badgeBg = HalfTint,
+                            badgeFg = HalfAmber,
+                            logs = reportData.halfDayLogs,
+                            showAmount = false
+                        )
+                    }
+                    item {
+                        DetailedDatesSectionCard(
+                            title = "Payments (${reportData.paymentLogs.size})",
+                            emptyText = "No payments recorded in selected months.",
+                            badgeBg = AmberTint,
+                            badgeFg = TemporaryOrange,
+                            logs = reportData.paymentLogs,
+                            showAmount = true
+                        )
                     }
                 }
             }
