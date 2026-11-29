@@ -97,127 +97,149 @@ object ReportExporter {
         val doc = PdfDocument()
         val pageWidth = 595
         val pageHeight = 842
-        val margin = 40f
+        val margin = 28f
+        val contentWidth = pageWidth - margin * 2f
 
         var pageNumber = 1
         var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
         var canvas = page.canvas
-        var y = 48f
+        var y = 34f
 
         val titlePaint = Paint().apply {
             color = Color.rgb(17, 56, 43)
-            textSize = 20f
+            textSize = 15f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         }
         val headingPaint = Paint().apply {
             color = Color.rgb(17, 56, 43)
-            textSize = 13f
+            textSize = 10f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val bodyPaint = Paint().apply {
             color = Color.rgb(30, 30, 30)
-            textSize = 11f
+            textSize = 9f
         }
         val mutedPaint = Paint().apply {
             color = Color.rgb(100, 100, 100)
-            textSize = 10f
+            textSize = 8.5f
         }
         val linePaint = Paint().apply {
-            color = Color.rgb(220, 220, 220)
-            strokeWidth = 1f
+            color = Color.rgb(215, 215, 215)
+            strokeWidth = 0.8f
+        }
+        val boxBgPaint = Paint().apply {
+            color = Color.rgb(245, 246, 247)
+            style = Paint.Style.FILL
         }
 
         fun ensureSpace(needed: Float) {
-            if (y + needed > pageHeight - 40f) {
+            if (y + needed > pageHeight - 28f) {
                 doc.finishPage(page)
                 pageNumber++
                 page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
                 canvas = page.canvas
-                y = 48f
+                y = 34f
             }
+        }
+
+        fun drawCompactGridSection(title: String, emptyText: String, items: List<String>, columns: Int) {
+            ensureSpace(24f)
+            canvas.drawText(title, margin, y, headingPaint)
+            y += 12f
+            if (items.isEmpty()) {
+                canvas.drawText(emptyText, margin + 4f, y, mutedPaint)
+                y += 14f
+                return
+            }
+            val colWidth = contentWidth / columns
+            val rowHeight = 11.5f
+            var col = 0
+            items.forEach { entry ->
+                if (col == 0) ensureSpace(rowHeight + 2f)
+                val x = margin + col * colWidth
+                val maxChars = if (columns == 3) 26 else 42
+                val clipped = if (entry.length > maxChars) entry.take(maxChars - 1) + "…" else entry
+                canvas.drawText(clipped, x, y, bodyPaint)
+                col++
+                if (col >= columns) {
+                    col = 0
+                    y += rowHeight
+                }
+            }
+            if (col != 0) y += rowHeight
+            y += 8f
         }
 
         val monthsLabel = data.selectedMonths.joinToString(", ") { formatYearMonthLabel(it) }
-
-        canvas.drawText("FarmHisab — ${data.reportType.label}", margin, y, titlePaint)
-        y += 20f
-        canvas.drawText("Worker: ${data.worker.name} (${data.worker.type})", margin, y, headingPaint)
-        y += 16f
-        if (data.worker.phone.isNotBlank()) {
-            canvas.drawText("Phone: ${data.worker.phone}", margin, y, mutedPaint)
-            y += 14f
+        val compactDateFmt = SimpleDateFormat("dd MMM (EEE)", Locale.getDefault())
+        fun shortDate(dateStr: String): String {
+            return try {
+                val d = rawFmt.parse(dateStr)
+                if (d != null) compactDateFmt.format(d) else dateStr
+            } catch (_: Exception) {
+                dateStr
+            }
         }
-        canvas.drawText("Months: $monthsLabel", margin, y, mutedPaint)
-        y += 14f
-        canvas.drawLine(margin, y, pageWidth - margin, y, linePaint)
-        y += 20f
 
-        canvas.drawText("SUMMARY", margin, y, headingPaint)
-        y += 18f
-        canvas.drawText("Present (P): ${data.presentCount} days", margin, y, bodyPaint)
-        canvas.drawText("Half Day (½): ${data.halfDayCount} days", margin + 175f, y, bodyPaint)
-        canvas.drawText("Absent (A): ${data.absentCount} days", margin + 350f, y, bodyPaint)
-        y += 18f
-        canvas.drawText("Total Days Worked: ${data.totalDaysWorked} days", margin, y, bodyPaint)
-        y += 18f
-        canvas.drawText("Gross Wages: ₹${data.grossSalary.toInt()}", margin, y, bodyPaint)
-        canvas.drawText("Total Payments: ₹${data.totalPayments.toInt()}", margin + 175f, y, bodyPaint)
-        canvas.drawText("Net Due: ₹${data.netPayable.toInt()}", margin + 350f, y, headingPaint)
-        y += 22f
+        // Compact Header
+        canvas.drawText("FarmHisab — ${data.reportType.label}", margin, y, titlePaint)
+        y += 14f
+        val phonePart = if (data.worker.phone.isNotBlank()) " • ${data.worker.phone}" else ""
+        canvas.drawText("${data.worker.name} (${data.worker.type})$phonePart", margin, y, headingPaint)
+        y += 12f
+        canvas.drawText("Period: $monthsLabel", margin, y, mutedPaint)
+        y += 8f
+
+        // Compact Summary Box
+        val boxTop = y
+        val boxHeight = 38f
+        canvas.drawRoundRect(margin, boxTop, pageWidth - margin, boxTop + boxHeight, 6f, 6f, boxBgPaint)
+        canvas.drawText(
+            "Present: ${data.presentCount}d   |   Half: ${data.halfDayCount}d   |   Absent: ${data.absentCount}d   |   Total Worked: ${data.totalDaysWorked}d",
+            margin + 10f,
+            boxTop + 14f,
+            bodyPaint
+        )
+        canvas.drawText(
+            "Gross Wages: ₹${data.grossSalary.toInt()}   |   Payments: ₹${data.totalPayments.toInt()}   |   Net Balance Due: ₹${data.netPayable.toInt()}",
+            margin + 10f,
+            boxTop + 29f,
+            headingPaint
+        )
+        y = boxTop + boxHeight + 14f
 
         if (data.reportType == WorkerReportType.DETAILED) {
-            canvas.drawLine(margin, y, pageWidth - margin, y, linePaint)
-            y += 20f
+            canvas.drawLine(margin, y - 6f, pageWidth - margin, y - 6f, linePaint)
 
-            // Absent Dates
-            ensureSpace(40f)
-            canvas.drawText("ABSENT DATES (${data.absentLogs.size})", margin, y, headingPaint)
-            y += 16f
-            if (data.absentLogs.isEmpty()) {
-                canvas.drawText("No absences recorded in selected months.", margin + 8f, y, mutedPaint)
-                y += 16f
-            } else {
-                data.absentLogs.forEach { log ->
-                    ensureSpace(18f)
-                    val noteSuffix = if (log.notes.isNotBlank()) " — ${log.notes}" else ""
-                    canvas.drawText("• ${formatDate(log.date)}$noteSuffix", margin + 8f, y, bodyPaint)
-                    y += 15f
-                }
-            }
-            y += 10f
+            drawCompactGridSection(
+                title = "ABSENT DATES (${data.absentLogs.size})",
+                emptyText = "No absences recorded.",
+                items = data.absentLogs.map { log ->
+                    val note = if (log.notes.isNotBlank()) " (${log.notes})" else ""
+                    "• ${shortDate(log.date)}$note"
+                },
+                columns = 3
+            )
 
-            // Half Day Dates
-            ensureSpace(40f)
-            canvas.drawText("HALF-DAY DATES (${data.halfDayLogs.size})", margin, y, headingPaint)
-            y += 16f
-            if (data.halfDayLogs.isEmpty()) {
-                canvas.drawText("No half days recorded in selected months.", margin + 8f, y, mutedPaint)
-                y += 16f
-            } else {
-                data.halfDayLogs.forEach { log ->
-                    ensureSpace(18f)
-                    val noteSuffix = if (log.notes.isNotBlank()) " — ${log.notes}" else ""
-                    canvas.drawText("• ${formatDate(log.date)}$noteSuffix", margin + 8f, y, bodyPaint)
-                    y += 15f
-                }
-            }
-            y += 10f
+            drawCompactGridSection(
+                title = "HALF-DAY DATES (${data.halfDayLogs.size})",
+                emptyText = "No half days recorded.",
+                items = data.halfDayLogs.map { log ->
+                    val note = if (log.notes.isNotBlank()) " (${log.notes})" else ""
+                    "• ${shortDate(log.date)}$note"
+                },
+                columns = 3
+            )
 
-            // Payments
-            ensureSpace(40f)
-            canvas.drawText("PAYMENTS / ADVANCES (${data.paymentLogs.size})", margin, y, headingPaint)
-            y += 16f
-            if (data.paymentLogs.isEmpty()) {
-                canvas.drawText("No payments recorded in selected months.", margin + 8f, y, mutedPaint)
-                y += 16f
-            } else {
-                data.paymentLogs.forEach { log ->
-                    ensureSpace(18f)
-                    val noteSuffix = if (log.notes.isNotBlank()) " (${log.notes})" else ""
-                    canvas.drawText("• ${formatDate(log.date)}  —  ₹${log.advancePaid.toInt()}$noteSuffix", margin + 8f, y, bodyPaint)
-                    y += 15f
-                }
-            }
+            drawCompactGridSection(
+                title = "PAYMENTS / ADVANCES (${data.paymentLogs.size})",
+                emptyText = "No payments recorded.",
+                items = data.paymentLogs.map { log ->
+                    val note = if (log.notes.isNotBlank()) " (${log.notes})" else ""
+                    "• ${shortDate(log.date)}: ₹${log.advancePaid.toInt()}$note"
+                },
+                columns = 2
+            )
         }
 
         doc.finishPage(page)

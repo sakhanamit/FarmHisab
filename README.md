@@ -4,12 +4,12 @@
 
 **Offline-first Android ledger for farm labor attendance, cash advances, and multi-month payroll (*Hisab*).**
 
-[![Release](https://img.shields.io/badge/Release-v2.1-11382B?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v2.1)
+[![Release](https://img.shields.io/badge/Release-v2.2-11382B?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v2.2)
 [![Platform](https://img.shields.io/badge/Android-API%2026%2B-1F5C46?style=flat-square&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-196F4E?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Room](https://img.shields.io/badge/Database-Room%20SQLite-C26D1F?style=flat-square)](https://developer.android.com/training/data-storage/room)
 
-[**Download v2.1 APK (1.2 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
+[**Download v2.2 APK (1.2 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
 
 </div>
 
@@ -110,6 +110,16 @@ app/src/main/java/com/farm/hisab/
 # Install onto a connected Android device
 adb install -r FarmHisab-release.apk
 ```
+
+---
+
+## Release Notes (v2.2)
+
+- **1-Page Compact PDF Reports**: Multi-column grid layout fits Detailed Reports (Absent dates, Half-Day dates, and Payments) on a single A4 page to minimize paper wastage.
+- **Per-Worker Reports (PDF & Excel)**: Select a worker, choose months, pick **Brief Summary** or **Detailed Report**, and share as **PDF** or **Excel (CSV)**.
+- **Fresh-Install Guide & Clean Start**: Starts with an empty crew list and guides new users with a 4-step **How FarmHisab Works** overview.
+
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for full details.
 
 ---
 
