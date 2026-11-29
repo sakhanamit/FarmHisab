@@ -13,11 +13,12 @@ android {
         applicationId = "com.farm.hisab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "2.1"
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     buildTypes {
         release {
