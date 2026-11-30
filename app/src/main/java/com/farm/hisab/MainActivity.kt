@@ -479,12 +479,18 @@ fun AppUpdateDialog(onDismiss: () -> Unit) {
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) {
+            fun extractVersion(raw: String): String {
+                val match = Regex("(\\d+(?:\\.\\d+)+)").find(raw)
+                return match?.value ?: ""
+            }
+
             fun parseVersionParts(v: String): List<Int> =
-                v.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
+                extractVersion(v).split(".").map { it.toIntOrNull() ?: 0 }
 
             fun isNewer(remote: String, local: String): Boolean {
                 val r = parseVersionParts(remote)
                 val l = parseVersionParts(local)
+                if (r.isEmpty()) return false
                 val maxLen = maxOf(r.size, l.size)
                 for (i in 0 until maxLen) {
                     val rv = r.getOrElse(i) { 0 }
@@ -494,8 +500,8 @@ fun AppUpdateDialog(onDismiss: () -> Unit) {
                 return false
             }
 
-            fun fetchTagOrRelease(): Pair<String, String>? {
-                // 1. Try published GitHub Releases
+            fun fetchLatestVersion(): Pair<String, String>? {
+                // 1. Try GitHub latest release
                 try {
                     val conn = (URL("https://api.github.com/repos/sakhanamit/FarmHisab/releases/latest").openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
@@ -504,13 +510,13 @@ fun AppUpdateDialog(onDismiss: () -> Unit) {
                     }
                     if (conn.responseCode == 200) {
                         val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                        val tag = json.optString("tag_name", "").removePrefix("v")
+                        val ver = extractVersion(json.optString("tag_name", ""))
                         val htmlUrl = json.optString("html_url", "https://github.com/sakhanamit/FarmHisab/releases")
-                        if (tag.isNotBlank()) return tag to htmlUrl
+                        if (ver.isNotBlank()) return ver to htmlUrl
                     }
                 } catch (_: Exception) {}
 
-                // 2. Fallback to GitHub Tags (works even when only git tags are pushed)
+                // 2. Try all GitHub tags and pick the highest semantic version
                 try {
                     val conn = (URL("https://api.github.com/repos/sakhanamit/FarmHisab/tags").openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
@@ -519,18 +525,39 @@ fun AppUpdateDialog(onDismiss: () -> Unit) {
                     }
                     if (conn.responseCode == 200) {
                         val arr = org.json.JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
-                        if (arr.length() > 0) {
-                            val latestTag = arr.getJSONObject(0).optString("name", "").removePrefix("v")
-                            if (latestTag.isNotBlank()) {
-                                return latestTag to "https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk"
+                        var bestVer = ""
+                        for (i in 0 until arr.length()) {
+                            val ver = extractVersion(arr.getJSONObject(i).optString("name", ""))
+                            if (ver.isNotBlank() && (bestVer.isBlank() || isNewer(ver, bestVer))) {
+                                bestVer = ver
                             }
+                        }
+                        if (bestVer.isNotBlank()) {
+                            return bestVer to "https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk"
                         }
                     }
                 } catch (_: Exception) {}
+
+                // 3. Fallback to raw build.gradle.kts on main (no API rate limit)
+                try {
+                    val conn = (URL("https://raw.githubusercontent.com/sakhanamit/FarmHisab/main/app/build.gradle.kts").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
+                        setRequestProperty("User-Agent", "FarmHisab-Android")
+                    }
+                    if (conn.responseCode == 200) {
+                        val text = conn.inputStream.bufferedReader().use { it.readText() }
+                        val verMatch = Regex("versionName\\s*=\\s*\"([^\"]+)\"").find(text)
+                        val ver = verMatch?.groupValues?.getOrNull(1)?.let { extractVersion(it) } ?: ""
+                        if (ver.isNotBlank()) {
+                            return ver to "https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk"
+                        }
+                    }
+                } catch (_: Exception) {}
+
                 return null
             }
 
-            val found = fetchTagOrRelease()
+            val found = fetchLatestVersion()
             if (found != null) {
                 val (remoteVer, targetUrl) = found
                 if (isNewer(remoteVer, BuildConfig.VERSION_NAME)) {
