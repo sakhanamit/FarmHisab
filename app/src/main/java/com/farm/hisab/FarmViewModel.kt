@@ -38,6 +38,30 @@ data class TodaySummaryStats(
     val totalAdvanceGivenToday: Double = 0.0
 )
 
+data class CropProfitSummary(
+    val crop: CropSeason,
+    val income: Double,
+    val expense: Double,
+    val profit: Double
+)
+
+data class PartyLedgerSummary(
+    val party: Party,
+    val totalIncome: Double,
+    val totalExpense: Double,
+    val pendingReceivable: Double,
+    val pendingPayable: Double
+)
+
+data class ContractSummary(
+    val contract: Contract,
+    val deliveredQty: Double,
+    val totalAmount: Double,
+    val receivedAmount: Double,
+    val dueAmount: Double,
+    val deliveries: List<ContractDelivery>
+)
+
 class FarmViewModel(application: Application) : AndroidViewModel(application) {
     private val dao: FarmDao = FarmDatabase.getDatabase(application).farmDao()
 
@@ -51,8 +75,10 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
     val selectedMonth = MutableStateFlow(currentMonthString)
     val reportMonths = MutableStateFlow(listOf(currentMonthString))
     val selectedWorkerId = MutableStateFlow<Int?>(null)
-    val currentTab = MutableStateFlow(0) // 0 = Today, 1 = Hisab, 2 = Crew, 3 = Reports
+    val selectedFarmFilterId = MutableStateFlow<Int?>(null) // null = All Farms
+    val currentTab = MutableStateFlow(0)
 
+    // --- Labour Flows ---
     val workers: StateFlow<List<Worker>> = dao.getAllActiveWorkers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -116,16 +142,117 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
         buildSummaries(workerList, logs)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val reportOverallStats: StateFlow<OverallMonthStats> = reportSummaries.map { summaries ->
-        calculateOverallStats(summaries)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), OverallMonthStats())
+    // --- Farm Hisab, Crops, Activities, Khata, Contracts Flows ---
+    val farms: StateFlow<List<FarmPlot>> = dao.getAllFarms()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val selectedWorkerReportSummary: StateFlow<WorkerMonthlySummary?> = combine(
-        selectedWorker,
-        reportSummaries
-    ) { worker, summaries ->
-        if (worker != null) summaries.find { it.worker.id == worker.id } else null
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val cropSeasons: StateFlow<List<CropSeason>> = dao.getAllCropSeasons()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeCropSeasons: StateFlow<List<CropSeason>> = cropSeasons.map { list ->
+        list.filter { !it.isArchived }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val categories: StateFlow<List<ExpenseCategory>> = dao.getAllCategories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val parties: StateFlow<List<Party>> = dao.getAllParties()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allTransactions: StateFlow<List<FarmTransaction>> = dao.getAllTransactions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Active transactions exclude archived crops and optionally filter by selected farm
+    val activeTransactions: StateFlow<List<FarmTransaction>> = combine(
+        allTransactions,
+        cropSeasons,
+        selectedFarmFilterId
+    ) { txs, crops, farmFilter ->
+        val archivedCropIds = crops.filter { it.isArchived }.map { it.id }.toSet()
+        txs.filter { tx ->
+            val notArchived = tx.cropSeasonId == null || !archivedCropIds.contains(tx.cropSeasonId)
+            val matchesFarm = farmFilter == null || tx.farmId == farmFilter
+            notArchived && matchesFarm
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activities: StateFlow<List<FarmActivity>> = dao.getAllActivities()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val contracts: StateFlow<List<Contract>> = dao.getAllContracts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val contractDeliveries: StateFlow<List<ContractDelivery>> = dao.getAllContractDeliveries()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val contractSummaries: StateFlow<List<ContractSummary>> = combine(
+        contracts,
+        contractDeliveries
+    ) { contractList, deliveries ->
+        contractList.map { c ->
+            val dList = deliveries.filter { it.contractId == c.id }
+            val qty = dList.sumOf { it.quantity }
+            val amt = dList.sumOf { it.amount }
+            val rec = dList.sumOf { it.receivedAmount }
+            ContractSummary(
+                contract = c,
+                deliveredQty = qty,
+                totalAmount = amt,
+                receivedAmount = rec,
+                dueAmount = amt - rec,
+                deliveries = dList
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val cropProfitSummaries: StateFlow<List<CropProfitSummary>> = combine(
+        activeCropSeasons,
+        allTransactions,
+        activities
+    ) { crops, txs, acts ->
+        crops.map { crop ->
+            val cropTxs = txs.filter { it.cropSeasonId == crop.id }
+            val inc = cropTxs.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
+            val exp = cropTxs.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount } +
+                acts.filter { it.cropSeasonId == crop.id }.sumOf { it.cost }
+            CropProfitSummary(crop = crop, income = inc, expense = exp, profit = inc - exp)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val partyLedgerSummaries: StateFlow<List<PartyLedgerSummary>> = combine(
+        parties,
+        allTransactions
+    ) { partyList, txs ->
+        partyList.map { party ->
+            val pTxs = txs.filter { it.partyId == party.id }
+            val inc = pTxs.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
+            val exp = pTxs.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount }
+            val recDue = pTxs.filter { it.type == "INCOME" }.sumOf { (it.totalAmount - it.paidAmount).coerceAtLeast(0.0) }
+            val payDue = pTxs.filter { it.type == "EXPENSE" }.sumOf { (it.totalAmount - it.paidAmount).coerceAtLeast(0.0) }
+            PartyLedgerSummary(
+                party = party,
+                totalIncome = inc,
+                totalExpense = exp,
+                pendingReceivable = recDue,
+                pendingPayable = payDue
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        // Seed default expense categories only (no prefilled workers or transactions)
+        viewModelScope.launch(Dispatchers.IO) {
+            val existingCats = dao.getAllCategories().firstOrNull().orEmpty()
+            if (existingCats.isEmpty()) {
+                listOf(
+                    "Seed", "Khaad", "Fertilizer", "Pesticide",
+                    "Labour", "Irrigation", "Transport", "Tractor", "Mandi Kharcha"
+                ).forEach { name ->
+                    dao.saveCategory(ExpenseCategory(name = name, isCustom = false))
+                }
+            }
+        }
+    }
 
     private fun buildSummaries(workerList: List<Worker>, logs: List<DailyLog>): List<WorkerMonthlySummary> {
         return workerList.map { worker ->
@@ -136,7 +263,6 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
             val totalAttendance = workerLogs.sumOf { it.attendance }
             val totalAdvance = workerLogs.sumOf { it.advancePaid }
             val totalOT = workerLogs.sumOf { it.overtimeHours }
-
             val gross = if (worker.type == "PERMANENT" || worker.type == "REGULAR") {
                 (worker.rate / 30.0) * totalAttendance
             } else {
@@ -173,85 +299,68 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
             half += s.halfDaysCount
             absent += s.absentDaysCount
         }
-        return OverallMonthStats(
-            totalGrossPayable = gross,
-            totalAdvanceGiven = advance,
-            totalNetPayable = net,
-            totalDaysWorked = days,
-            totalFullDays = full,
-            totalHalfDays = half,
-            totalAbsences = absent
-        )
+        return OverallMonthStats(gross, advance, net, days, full, half, absent)
     }
 
-    // Fresh installations start with an empty crew list.
-
+    // --- Labour Actions ---
     fun saveLog(date: String, workerId: Int, attendance: Double, advancePaid: Double, notes: String = "", otHours: Double = 0.0) {
         viewModelScope.launch(Dispatchers.IO) {
-            dao.saveLog(DailyLog(date = date, workerId = workerId, attendance = attendance, advancePaid = advancePaid, overtimeHours = otHours, notes = notes))
+            dao.saveLog(DailyLog(date, workerId, attendance, advancePaid, otHours, notes))
         }
     }
 
-    fun toggleAttendance(date: String, workerId: Int, currentAttendance: Double) {
-        val nextAttendance = when (currentAttendance) {
-            1.0 -> 0.5
-            0.5 -> 0.0
-            else -> 1.0
-        }
-        val existingLog = monthlyLogs.value.find { it.date == date && it.workerId == workerId }
-        val currentAdvance = existingLog?.advancePaid ?: 0.0
-        val currentNotes = existingLog?.notes ?: ""
-        saveLog(date, workerId, nextAttendance, currentAdvance, currentNotes)
-    }
-
-    fun saveWorker(worker: Worker) {
-        viewModelScope.launch(Dispatchers.IO) {
-            dao.saveWorker(worker)
-        }
-    }
-
-    fun updateWorker(worker: Worker) {
-        viewModelScope.launch(Dispatchers.IO) {
-            dao.updateWorker(worker)
-        }
-    }
-
-    fun deleteWorker(worker: Worker) {
-        viewModelScope.launch(Dispatchers.IO) {
-            dao.updateWorker(worker.copy(isActive = false))
-        }
-    }
+    fun saveWorker(worker: Worker) = viewModelScope.launch(Dispatchers.IO) { dao.saveWorker(worker) }
+    fun updateWorker(worker: Worker) = viewModelScope.launch(Dispatchers.IO) { dao.updateWorker(worker) }
+    fun deleteWorker(worker: Worker) = viewModelScope.launch(Dispatchers.IO) { dao.updateWorker(worker.copy(isActive = false)) }
 
     fun setSelectedDate(date: String) {
         selectedDate.value = date
-        if (date.length >= 7) {
-            selectedMonth.value = date.substring(0, 7)
-        }
+        if (date.length >= 7) selectedMonth.value = date.substring(0, 7)
     }
 
-    fun setSelectedMonth(yearMonth: String) {
-        selectedMonth.value = yearMonth
-    }
+    fun setSelectedMonth(yearMonth: String) { selectedMonth.value = yearMonth }
 
     fun toggleReportMonth(yearMonth: String) {
         val current = reportMonths.value.toMutableList()
-        if (current.contains(yearMonth)) {
-            current.remove(yearMonth)
-        } else {
-            current.add(yearMonth)
-        }
+        if (current.contains(yearMonth)) current.remove(yearMonth) else current.add(yearMonth)
         reportMonths.value = current.sorted()
     }
 
-    fun setReportMonths(months: List<String>) {
-        reportMonths.value = months.distinct().sorted()
+    fun setReportMonths(months: List<String>) { reportMonths.value = months.distinct().sorted() }
+    fun selectWorker(workerId: Int) { selectedWorkerId.value = workerId }
+    fun setCurrentTab(tab: Int) { currentTab.value = tab }
+    fun setFarmFilter(farmId: Int?) { selectedFarmFilterId.value = farmId }
+
+    // --- Farm Hisab, Crops, Activities, Khata, Contracts Actions ---
+    fun saveFarm(farm: FarmPlot) = viewModelScope.launch(Dispatchers.IO) { dao.saveFarm(farm) }
+    fun deleteFarm(farm: FarmPlot) = viewModelScope.launch(Dispatchers.IO) { dao.deleteFarm(farm) }
+
+    fun saveCropSeason(crop: CropSeason) = viewModelScope.launch(Dispatchers.IO) { dao.saveCropSeason(crop) }
+    fun toggleArchiveCrop(crop: CropSeason) = viewModelScope.launch(Dispatchers.IO) {
+        dao.updateCropSeason(crop.copy(isArchived = !crop.isArchived))
     }
 
-    fun selectWorker(workerId: Int) {
-        selectedWorkerId.value = workerId
+    fun addCustomCategory(name: String) = viewModelScope.launch(Dispatchers.IO) {
+        if (name.isNotBlank()) dao.saveCategory(ExpenseCategory(name = name.trim(), isCustom = true))
     }
 
-    fun setCurrentTab(tab: Int) {
-        currentTab.value = tab
+    fun saveParty(party: Party) = viewModelScope.launch(Dispatchers.IO) { dao.saveParty(party) }
+    fun deleteParty(party: Party) = viewModelScope.launch(Dispatchers.IO) { dao.deleteParty(party) }
+
+    fun saveTransaction(tx: FarmTransaction) = viewModelScope.launch(Dispatchers.IO) { dao.saveTransaction(tx) }
+    fun settleTransaction(tx: FarmTransaction) = viewModelScope.launch(Dispatchers.IO) {
+        dao.updateTransaction(tx.copy(paidAmount = tx.totalAmount, paymentStatus = "PAID"))
+    }
+    fun deleteTransaction(tx: FarmTransaction) = viewModelScope.launch(Dispatchers.IO) { dao.deleteTransaction(tx) }
+
+    fun saveActivity(activity: FarmActivity) = viewModelScope.launch(Dispatchers.IO) { dao.saveActivity(activity) }
+    fun deleteActivity(activity: FarmActivity) = viewModelScope.launch(Dispatchers.IO) { dao.deleteActivity(activity) }
+
+    fun saveContract(contract: Contract) = viewModelScope.launch(Dispatchers.IO) { dao.saveContract(contract) }
+    fun toggleContractClosed(contract: Contract) = viewModelScope.launch(Dispatchers.IO) {
+        dao.updateContract(contract.copy(isClosed = !contract.isClosed))
+    }
+    fun saveContractDelivery(delivery: ContractDelivery) = viewModelScope.launch(Dispatchers.IO) {
+        dao.saveContractDelivery(delivery)
     }
 }

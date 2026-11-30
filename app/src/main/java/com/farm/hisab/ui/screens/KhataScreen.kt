@@ -1,0 +1,160 @@
+package com.farm.hisab.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.farm.hisab.*
+import com.farm.hisab.ui.components.LedgerCard
+import com.farm.hisab.ui.theme.*
+
+private val PARTY_ROLES = listOf("BUYER", "VYAPARI", "VENDOR", "TRANSPORTER", "SHOPKEEPER", "OTHER")
+
+@Composable
+fun KhataScreen(
+    viewModel: FarmViewModel,
+    onOpenContracts: () -> Unit
+) {
+    val summaries by viewModel.partyLedgerSummaries.collectAsState()
+    val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    var showAddPartyDialog by remember { mutableStateOf(false) }
+
+    val totalReceivable = remember(summaries) { summaries.sumOf { it.pendingReceivable } }
+    val totalPayable = remember(summaries) { summaries.sumOf { it.pendingPayable } }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 88.dp)
+        ) {
+            item {
+                LedgerCard {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Party Khata & Udhar", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary, style = MaterialTheme.typography.titleLarge)
+                            TextButton(onClick = onOpenContracts) {
+                                Text(strings.contracts, fontWeight = FontWeight.Bold, color = HarvestAmber)
+                            }
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = AmberTint) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text("Udhar To Receive", style = MaterialTheme.typography.labelSmall, color = TemporaryOrange)
+                                    Text("₹${totalReceivable.toInt()}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = SlateInk)
+                                }
+                            }
+                            Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = AbsentTint) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text("Pending To Pay", style = MaterialTheme.typography.labelSmall, color = AbsentRed)
+                                    Text("₹${totalPayable.toInt()}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = AbsentRed)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (summaries.isEmpty()) {
+                item {
+                    LedgerCard {
+                        Box(modifier = Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                            Text("No parties added yet. Tap + Add Party (Vyapari, Buyer, Shopkeeper).", color = MutedInk)
+                        }
+                    }
+                }
+            } else {
+                items(summaries, key = { it.party.id }) { s ->
+                    LedgerCard {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(s.party.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SlateInk)
+                                    Text("${s.party.role}${if (s.party.phone.isNotBlank()) " • ${s.party.phone}" else ""}", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                                }
+                                if (s.party.phone.isNotBlank()) {
+                                    IconButton(onClick = {
+                                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${s.party.phone}")))
+                                    }) {
+                                        Icon(Icons.Default.Call, contentDescription = "Call", tint = ForestPrimary)
+                                    }
+                                }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("To Receive: ₹${s.pendingReceivable.toInt()}", style = MaterialTheme.typography.labelMedium, color = ForestPrimary, fontWeight = FontWeight.Bold)
+                                Text("To Pay: ₹${s.pendingPayable.toInt()}", style = MaterialTheme.typography.labelMedium, color = AbsentRed, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ExtendedFloatingActionButton(
+            onClick = { showAddPartyDialog = true },
+            icon = { Icon(Icons.Default.Add, contentDescription = null) },
+            text = { Text("Add Party") },
+            containerColor = ForestPrimary,
+            contentColor = Color.White,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
+        )
+    }
+
+    if (showAddPartyDialog) {
+        var name by remember { mutableStateOf("") }
+        var phone by remember { mutableStateOf("") }
+        var role by remember { mutableStateOf("VYAPARI") }
+        AlertDialog(
+            onDismissRequest = { showAddPartyDialog = false },
+            containerColor = CardSurface,
+            title = { Text("Add Party / Vyapari", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(PARTY_ROLES) { r ->
+                            FilterChip(selected = role == r, onClick = { role = r }, label = { Text(r) })
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (name.isNotBlank()) {
+                            viewModel.saveParty(Party(name = name.trim(), phone = phone.trim(), role = role))
+                            showAddPartyDialog = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary)
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showAddPartyDialog = false }) { Text("Cancel") } }
+        )
+    }
+}

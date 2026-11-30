@@ -4,18 +4,18 @@ import android.content.Context
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
-// 1. Table for Workers (Permanent & Temporary)
+// 1. Workers (Permanent & Temporary)
 @Entity(tableName = "workers")
 data class Worker(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val name: String,
     val phone: String = "",
     val type: String,        // "PERMANENT" or "TEMPORARY"
-    val rate: Double,        // Monthly salary (e.g., 12000.0) OR Daily wage (e.g., 450.0)
+    val rate: Double,        // Monthly salary OR Daily wage
     val isActive: Boolean = true
 )
 
-// 2. Table for Daily Attendance & Cash Advances
+// 2. Daily Attendance & Cash Advances
 @Entity(
     tableName = "daily_logs",
     primaryKeys = ["date", "workerId"]
@@ -24,14 +24,110 @@ data class DailyLog(
     val date: String,        // Format: "YYYY-MM-DD"
     val workerId: Int,
     val attendance: Double,  // 1.0 = Full Day (P), 0.5 = Half Day (½), 0.0 = Absent (A)
-    val advancePaid: Double = 0.0, // Cash advance given on that day (₹)
+    val advancePaid: Double = 0.0,
     val overtimeHours: Double = 0.0,
     val notes: String = ""
 )
 
-// 3. Database Queries (DAO)
+// 3. Multiple Farms / Khet
+@Entity(tableName = "farm_plots")
+data class FarmPlot(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val name: String,
+    val area: String = "",
+    val location: String = ""
+)
+
+// 4. Crop & Season Records (with Archive flag)
+@Entity(tableName = "crop_seasons")
+data class CropSeason(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val cropName: String,
+    val seasonName: String,
+    val farmId: Int? = null,
+    val sowingDate: String = "",
+    val harvestDate: String = "",
+    val isArchived: Boolean = false
+)
+
+// 5. Custom & Default Expense Categories
+@Entity(tableName = "expense_categories")
+data class ExpenseCategory(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val name: String,
+    val isCustom: Boolean = false
+)
+
+// 6. Farmer Khata & Party Accounts (Buyers, Vyapari, Vendors, Transporters, Shopkeepers)
+@Entity(tableName = "parties")
+data class Party(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val name: String,
+    val phone: String = "",
+    val role: String = "BUYER", // BUYER, VYAPARI, VENDOR, TRANSPORTER, SHOPKEEPER, OTHER
+    val notes: String = ""
+)
+
+// 7. Daily Farm Hisab (Income & Expenses with Quantity*Rate, Payment Status, Due Date, Bill Attachment)
+@Entity(tableName = "farm_transactions")
+data class FarmTransaction(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val date: String,           // "YYYY-MM-DD"
+    val type: String,           // "INCOME" or "EXPENSE"
+    val farmId: Int? = null,
+    val cropSeasonId: Int? = null,
+    val partyId: Int? = null,
+    val category: String,
+    val quantity: Double? = null,
+    val rate: Double? = null,
+    val totalAmount: Double,
+    val paidAmount: Double,
+    val paymentStatus: String,  // "PAID", "PART_PAID", "PENDING"
+    val dueDate: String = "",
+    val notes: String = "",
+    val attachmentPath: String = ""
+)
+
+// 8. Farm Activities (Sowing, Spraying, Irrigation, Fertilizing, Harvesting, Other)
+@Entity(tableName = "farm_activities")
+data class FarmActivity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val date: String,
+    val cropSeasonId: Int,
+    val activityType: String,
+    val cost: Double = 0.0,
+    val notes: String = ""
+)
+
+// 9. Contract Farming (Separate from regular farm accounts)
+@Entity(tableName = "contracts")
+data class Contract(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val buyerOrCompany: String,
+    val cropName: String,
+    val agreedRate: Double,
+    val unit: String = "Quintal",
+    val totalAgreedQty: Double = 0.0,
+    val startDate: String = "",
+    val notes: String = "",
+    val isClosed: Boolean = false
+)
+
+// 10. Contract Deliveries & Payments Received
+@Entity(tableName = "contract_deliveries")
+data class ContractDelivery(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val contractId: Int,
+    val date: String,
+    val quantity: Double,
+    val amount: Double,
+    val receivedAmount: Double = 0.0,
+    val notes: String = ""
+)
+
 @Dao
 interface FarmDao {
+    // Workers & DailyLogs
     @Query("SELECT * FROM workers WHERE isActive = 1 ORDER BY id DESC")
     fun getAllActiveWorkers(): Flow<List<Worker>>
 
@@ -44,11 +140,11 @@ interface FarmDao {
     @Update
     fun updateWorker(worker: Worker)
 
-    @Delete
-    fun deleteWorker(worker: Worker)
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun saveLog(log: DailyLog)
+
+    @Query("SELECT * FROM daily_logs")
+    fun getAllLogs(): Flow<List<DailyLog>>
 
     @Query("SELECT * FROM daily_logs WHERE date = :date")
     fun getLogsForDate(date: String): Flow<List<DailyLog>>
@@ -59,12 +155,99 @@ interface FarmDao {
     @Query("SELECT * FROM daily_logs WHERE substr(date, 1, 7) IN (:yearMonths)")
     fun getLogsForMonths(yearMonths: List<String>): Flow<List<DailyLog>>
 
-    @Query("SELECT * FROM daily_logs WHERE workerId = :workerId AND date LIKE :yearMonth || '%' ORDER BY date ASC")
-    fun getLogsForWorkerInMonth(workerId: Int, yearMonth: String): Flow<List<DailyLog>>
+    // Farms / Khet
+    @Query("SELECT * FROM farm_plots ORDER BY id ASC")
+    fun getAllFarms(): Flow<List<FarmPlot>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun saveFarm(farm: FarmPlot): Long
+
+    @Delete
+    fun deleteFarm(farm: FarmPlot)
+
+    // Crop Seasons
+    @Query("SELECT * FROM crop_seasons ORDER BY isArchived ASC, id DESC")
+    fun getAllCropSeasons(): Flow<List<CropSeason>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun saveCropSeason(crop: CropSeason): Long
+
+    @Update
+    fun updateCropSeason(crop: CropSeason)
+
+    // Expense Categories
+    @Query("SELECT * FROM expense_categories ORDER BY isCustom ASC, id ASC")
+    fun getAllCategories(): Flow<List<ExpenseCategory>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun saveCategory(category: ExpenseCategory): Long
+
+    // Parties / Khata
+    @Query("SELECT * FROM parties ORDER BY name ASC")
+    fun getAllParties(): Flow<List<Party>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun saveParty(party: Party): Long
+
+    @Delete
+    fun deleteParty(party: Party)
+
+    // Farm Transactions
+    @Query("SELECT * FROM farm_transactions ORDER BY date DESC, id DESC")
+    fun getAllTransactions(): Flow<List<FarmTransaction>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun saveTransaction(tx: FarmTransaction): Long
+
+    @Update
+    fun updateTransaction(tx: FarmTransaction)
+
+    @Delete
+    fun deleteTransaction(tx: FarmTransaction)
+
+    // Farm Activities
+    @Query("SELECT * FROM farm_activities ORDER BY date DESC, id DESC")
+    fun getAllActivities(): Flow<List<FarmActivity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun saveActivity(activity: FarmActivity): Long
+
+    @Delete
+    fun deleteActivity(activity: FarmActivity)
+
+    // Contract Farming
+    @Query("SELECT * FROM contracts ORDER BY isClosed ASC, id DESC")
+    fun getAllContracts(): Flow<List<Contract>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun saveContract(contract: Contract): Long
+
+    @Update
+    fun updateContract(contract: Contract)
+
+    @Query("SELECT * FROM contract_deliveries ORDER BY date DESC, id DESC")
+    fun getAllContractDeliveries(): Flow<List<ContractDelivery>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun saveContractDelivery(delivery: ContractDelivery): Long
 }
 
-// 4. Room Database Instance
-@Database(entities = [Worker::class, DailyLog::class], version = 3, exportSchema = false)
+@Database(
+    entities = [
+        Worker::class,
+        DailyLog::class,
+        FarmPlot::class,
+        CropSeason::class,
+        ExpenseCategory::class,
+        Party::class,
+        FarmTransaction::class,
+        FarmActivity::class,
+        Contract::class,
+        ContractDelivery::class
+    ],
+    version = 4,
+    exportSchema = false
+)
 abstract class FarmDatabase : RoomDatabase() {
     abstract fun farmDao(): FarmDao
 
@@ -79,8 +262,8 @@ abstract class FarmDatabase : RoomDatabase() {
                     FarmDatabase::class.java,
                     "farm_hisab_db"
                 )
-                .fallbackToDestructiveMigration()
-                .build()
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
                 INSTANCE = instance
                 instance
             }

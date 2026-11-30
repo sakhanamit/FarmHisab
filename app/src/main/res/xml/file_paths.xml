@@ -3,4 +3,10 @@
     <cache-path
         name="reports"
         path="reports/" />
+    <files-path
+        name="attachments"
+        path="attachments/" />
+    <files-path
+        name="backups"
+        path="backups/" />
 </paths>

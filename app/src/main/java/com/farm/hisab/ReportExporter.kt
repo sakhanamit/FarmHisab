@@ -286,6 +286,73 @@ object ReportExporter {
         shareFile(context, file, "text/csv", "Share Excel (CSV) Report")
     }
 
+    fun shareFarmFinancialPdf(
+        context: Context,
+        title: String,
+        subtitle: String,
+        lines: List<Pair<String, String>>
+    ) {
+        val doc = PdfDocument()
+        val pageWidth = 595
+        val pageHeight = 842
+        val margin = 32f
+
+        var pageNumber = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+        var canvas = page.canvas
+        var y = 40f
+
+        val titlePaint = Paint().apply {
+            color = Color.rgb(17, 56, 43)
+            textSize = 17f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        val subPaint = Paint().apply {
+            color = Color.rgb(100, 100, 100)
+            textSize = 10f
+        }
+        val labelPaint = Paint().apply {
+            color = Color.rgb(30, 30, 30)
+            textSize = 10.5f
+        }
+        val valuePaint = Paint().apply {
+            color = Color.rgb(17, 56, 43)
+            textSize = 10.5f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val linePaint = Paint().apply {
+            color = Color.rgb(225, 225, 225)
+            strokeWidth = 0.8f
+        }
+
+        canvas.drawText("FarmHisab — $title", margin, y, titlePaint)
+        y += 16f
+        canvas.drawText(subtitle, margin, y, subPaint)
+        y += 10f
+        canvas.drawLine(margin, y, pageWidth - margin, y, linePaint)
+        y += 18f
+
+        lines.forEach { (left, right) ->
+            if (y > pageHeight - 36f) {
+                doc.finishPage(page)
+                pageNumber++
+                page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+                canvas = page.canvas
+                y = 40f
+            }
+            val clippedLeft = if (left.length > 52) left.take(51) + "…" else left
+            canvas.drawText(clippedLeft, margin, y, labelPaint)
+            canvas.drawText(right, pageWidth - margin - valuePaint.measureText(right), y, valuePaint)
+            y += 16f
+        }
+
+        doc.finishPage(page)
+        val file = File(reportsDir(context), "FarmHisab_${safeFileName(title)}.pdf")
+        FileOutputStream(file).use { out -> doc.writeTo(out) }
+        doc.close()
+        shareFile(context, file, "application/pdf", "Share $title PDF")
+    }
+
     private fun shareFile(context: Context, file: File, mimeType: String, chooserTitle: String) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {

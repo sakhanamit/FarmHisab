@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.farm.hisab.FarmViewModel
+import com.farm.hisab.LocalAppStrings
 import com.farm.hisab.Worker
 import com.farm.hisab.ui.components.LedgerCard
 import com.farm.hisab.ui.components.WorkerAvatar
@@ -33,13 +34,26 @@ import com.farm.hisab.ui.theme.*
 fun LandingScreen(
     viewModel: FarmViewModel,
     onNavigateTab: (Int) -> Unit,
+    onOpenCrops: () -> Unit,
+    onOpenContracts: () -> Unit,
+    onOpenBackup: () -> Unit,
     onAddWorker: () -> Unit,
     onSelectWorker: (Worker) -> Unit
 ) {
     val todayStats by viewModel.todayStats.collectAsState()
-    val overallStats by viewModel.overallMonthStats.collectAsState()
     val currentMonth by viewModel.selectedMonth.collectAsState()
     val workers by viewModel.workers.collectAsState()
+    val transactions by viewModel.activeTransactions.collectAsState()
+    val partySummaries by viewModel.partyLedgerSummaries.collectAsState()
+    val strings = LocalAppStrings.current
+
+    val farmNetProfit = remember(transactions) {
+        transactions.filter { it.type == "INCOME" }.sumOf { it.totalAmount } -
+            transactions.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount }
+    }
+    val totalUdhar = remember(partySummaries) {
+        partySummaries.sumOf { it.pendingReceivable }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -48,17 +62,13 @@ fun LandingScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp)
     ) {
-        // Editorial Gradient Hero Card (no tractor icon)
+        // Editorial Gradient Hero Card
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(ForestPrimary, ForestAccent)
-                        )
-                    )
+                    .background(Brush.linearGradient(colors = listOf(ForestPrimary, ForestAccent)))
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -78,16 +88,16 @@ fun LandingScreen(
 
                     Column {
                         Text(
-                            text = "Farm Payroll, Simplified.",
+                            text = "Farm Payroll & Hisab, Offline.",
                             fontFamily = FontFamily.Serif,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 25.sp,
-                            lineHeight = 30.sp,
+                            fontSize = 24.sp,
+                            lineHeight = 29.sp,
                             color = Color.White
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Daily attendance, cash advances, and multi-month hisab — all in one offline ledger.",
+                            text = "Crop income, farm expenses, contracts, labour attendance, and party khata — all on your phone.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = ForestTint.copy(alpha = 0.9f)
                         )
@@ -103,9 +113,9 @@ fun LandingScreen(
                             color = Color.White.copy(alpha = 0.12f)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text("Present Today", style = MaterialTheme.typography.labelSmall, color = ForestTint)
+                                Text(strings.netProfit, style = MaterialTheme.typography.labelSmall, color = ForestTint)
                                 Text(
-                                    text = "${todayStats.presentCount} / ${todayStats.totalWorkers}",
+                                    text = "₹${farmNetProfit.toInt()}",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold
@@ -118,9 +128,9 @@ fun LandingScreen(
                             color = Color.White.copy(alpha = 0.12f)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text("Month Net Due", style = MaterialTheme.typography.labelSmall, color = AmberTint)
+                                Text(strings.pendingUdhar, style = MaterialTheme.typography.labelSmall, color = AmberTint)
                                 Text(
-                                    text = "₹${overallStats.totalNetPayable.toInt()}",
+                                    text = "₹${totalUdhar.toInt()}",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = AmberTint,
                                     fontWeight = FontWeight.Bold
@@ -131,14 +141,11 @@ fun LandingScreen(
 
                     Button(
                         onClick = { onNavigateTab(1) },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = ForestPrimary
-                        ),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = ForestPrimary),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Mark Today's Attendance", fontWeight = FontWeight.Bold)
+                        Text("Open Daily Farm Hisab", fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
@@ -161,42 +168,42 @@ fun LandingScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickActionTile(
-                        title = "Today",
-                        subtitle = "Attendance & Adv",
-                        icon = Icons.Default.Today,
+                        title = strings.cropsActivities,
+                        subtitle = "Seasons, P&L & Archive",
+                        icon = Icons.Default.Eco,
                         tint = PresentTint,
                         iconColor = PresentGreen,
                         modifier = Modifier.weight(1f),
-                        onClick = { onNavigateTab(1) }
+                        onClick = onOpenCrops
                     )
                     QuickActionTile(
-                        title = "Hisab",
-                        subtitle = "Monthly Payroll",
-                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                        tint = ForestTint,
-                        iconColor = ForestPrimary,
+                        title = strings.contracts,
+                        subtitle = "Buyer Contracts",
+                        icon = Icons.Default.Handshake,
+                        tint = AmberTint,
+                        iconColor = TemporaryOrange,
                         modifier = Modifier.weight(1f),
-                        onClick = { onNavigateTab(2) }
+                        onClick = onOpenContracts
                     )
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickActionTile(
-                        title = "Reports",
-                        subtitle = "Sort & Date Logs",
-                        icon = Icons.Default.Assessment,
-                        tint = AmberTint,
-                        iconColor = TemporaryOrange,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigateTab(4) }
-                    )
-                    QuickActionTile(
-                        title = "Add Worker",
-                        subtitle = "${workers.size} Active Crew",
-                        icon = Icons.Default.PersonAdd,
+                        title = strings.navLabour,
+                        subtitle = "${todayStats.presentCount}/${todayStats.totalWorkers} Present Today",
+                        icon = Icons.Default.Groups,
                         tint = PermanentTint,
                         iconColor = PermanentBlue,
                         modifier = Modifier.weight(1f),
-                        onClick = onAddWorker
+                        onClick = { onNavigateTab(2) }
+                    )
+                    QuickActionTile(
+                        title = strings.backupDrive,
+                        subtitle = "Auto Backup & Restore",
+                        icon = Icons.Default.CloudUpload,
+                        tint = ForestTint,
+                        iconColor = ForestPrimary,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenBackup
                     )
                 }
             }
@@ -250,7 +257,7 @@ fun LandingScreen(
                         fontSize = 18.sp,
                         color = SlateInk
                     )
-                    TextButton(onClick = { onNavigateTab(3) }) {
+                    TextButton(onClick = { onNavigateTab(2) }) {
                         Text("See all", color = ForestPrimary, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -259,9 +266,7 @@ fun LandingScreen(
             items(workers.take(4), key = { it.id }) { worker ->
                 LedgerCard(onClick = { onSelectWorker(worker) }) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -274,12 +279,7 @@ fun LandingScreen(
                                 WorkerTypeChip(worker)
                             }
                         }
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Open Register",
-                            tint = MutedInk,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Open Register", tint = MutedInk, modifier = Modifier.size(18.dp))
                     }
                 }
             }
