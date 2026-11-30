@@ -32,6 +32,7 @@ class BackupReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 BackupManager.createLocalBackupFile(context)
+                BackupManager.syncToLinkedUri(context)
             } finally {
                 pendingResult.finish()
             }
@@ -43,7 +44,32 @@ object BackupManager {
     private const val PREFS = "farmhisab_prefs"
     private const val KEY_SCHEDULE = "backup_schedule"
     private const val KEY_LAST_BACKUP = "last_backup_time"
+    private const val KEY_LINKED_URI = "linked_backup_uri"
     private const val REQUEST_CODE = 4001
+
+    fun setLinkedBackupUri(context: Context, uri: Uri) {
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        } catch (_: Exception) {}
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_LINKED_URI, uri.toString()).apply()
+    }
+
+    fun hasLinkedUri(context: Context): Boolean {
+        return !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_LINKED_URI, null).isNullOrBlank()
+    }
+
+    suspend fun syncToLinkedUri(context: Context) {
+        val uriStr = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_LINKED_URI, null) ?: return
+        try {
+            writeBackupToUri(context, Uri.parse(uriStr))
+        } catch (_: Exception) {}
+    }
 
     fun getSchedule(context: Context): BackupSchedule {
         val key = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.farm.hisab.*
 import com.farm.hisab.ui.components.LedgerCard
 import com.farm.hisab.ui.theme.*
@@ -33,9 +34,11 @@ fun KhataScreen(
     onOpenContracts: () -> Unit
 ) {
     val summaries by viewModel.partyLedgerSummaries.collectAsState()
+    val allTransactions by viewModel.allTransactions.collectAsState()
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     var showAddPartyDialog by remember { mutableStateOf(false) }
+    var selectedPartySummary by remember { mutableStateOf<PartyLedgerSummary?>(null) }
 
     val totalReceivable = remember(summaries) { summaries.sumOf { it.pendingReceivable } }
     val totalPayable = remember(summaries) { summaries.sumOf { it.pendingPayable } }
@@ -85,7 +88,7 @@ fun KhataScreen(
                 }
             } else {
                 items(summaries, key = { it.party.id }) { s ->
-                    LedgerCard {
+                    LedgerCard(onClick = { selectedPartySummary = s }) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -155,6 +158,51 @@ fun KhataScreen(
                 ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { showAddPartyDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    selectedPartySummary?.let { partySummary ->
+        val partyTxs = remember(allTransactions, partySummary.party.id) {
+            allTransactions.filter { it.partyId == partySummary.party.id }
+        }
+        AlertDialog(
+            onDismissRequest = { selectedPartySummary = null },
+            containerColor = CardSurface,
+            title = { Text("${partySummary.party.name} • Khata", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Udhar To Receive: ₹${partySummary.pendingReceivable.toInt()}  |  To Pay: ₹${partySummary.pendingPayable.toInt()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ForestPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    HorizontalDivider(color = CardBorder)
+                    if (partyTxs.isEmpty()) {
+                        Text("No transactions linked to this party yet.", color = MutedInk)
+                    } else {
+                        partyTxs.take(8).forEach { tx ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${tx.date} • ${tx.category}", style = MaterialTheme.typography.bodyMedium, color = SlateInk)
+                                    Text("Status: ${tx.paymentStatus}", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("₹${tx.totalAmount.toInt()}", fontWeight = FontWeight.Bold, color = if (tx.type == "INCOME") PresentGreen else AbsentRed)
+                                    if (tx.paymentStatus != "PAID") {
+                                        TextButton(onClick = { viewModel.settleTransaction(tx) }, contentPadding = PaddingValues(0.dp)) {
+                                            Text("Settle", fontSize = 11.sp, color = ForestPrimary, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedPartySummary = null }) { Text("Close") }
+            }
         )
     }
 }

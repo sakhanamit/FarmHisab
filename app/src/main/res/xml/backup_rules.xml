@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="database" path="farm_hisab_db" />
+    <include domain="sharedpref" path="farmhisab_prefs.xml" />
+    <include domain="file" path="attachments/" />
+</full-backup-content>

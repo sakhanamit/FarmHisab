@@ -386,10 +386,11 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch(Dispatchers.IO) {
+                BackupManager.setLinkedBackupUri(context, uri)
                 BackupManager.writeBackupToUri(context, uri)
                 withContext(Dispatchers.Main) {
                     lastBackup = BackupManager.getLastBackupTime(context)
-                    Toast.makeText(context, "Backup saved!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Auto-sync backup linked & saved!", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -415,7 +416,15 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
         title = { Text("Backup & Restore", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Last backup: $lastBackup", style = MaterialTheme.typography.labelMedium, color = MutedInk)
+                Surface(shape = RoundedCornerShape(10.dp), color = PresentTint) {
+                    Text(
+                        text = "Google Drive Auto-Backup & New-Device Auto-Restore is enabled via Android Backup.",
+                        modifier = Modifier.padding(10.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PresentGreen
+                    )
+                }
+                Text("Last manual/scheduled backup: $lastBackup", style = MaterialTheme.typography.labelMedium, color = MutedInk)
                 Text("Auto-Backup Schedule:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     BackupSchedule.entries.forEach { s ->

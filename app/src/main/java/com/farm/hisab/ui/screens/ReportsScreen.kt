@@ -146,7 +146,49 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
             }
         }
 
-        // 2. Crop Profitability
+        // 2. Season Profit & Loss + Crop Profitability
+        item {
+            val seasonProfits = remember(cropProfits) {
+                cropProfits.groupBy { it.crop.seasonName.ifBlank { "General" } }
+                    .map { (season, list) ->
+                        Triple(
+                            season,
+                            list.sumOf { it.income },
+                            list.sumOf { it.expense }
+                        )
+                    }
+            }
+            LedgerCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Season Profit & Loss", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
+                        TextButton(onClick = {
+                            val lines = seasonProfits.map { (season, inc, exp) ->
+                                season to "In ₹${inc.toInt()} | Out ₹${exp.toInt()} | P/L ₹${(inc - exp).toInt()}"
+                            }
+                            ReportExporter.shareFarmFinancialPdf(context, "Season Profit & Loss", "By Season", lines)
+                        }) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("PDF")
+                        }
+                    }
+                    if (seasonProfits.isEmpty()) {
+                        Text("No active seasons yet.", color = MutedInk)
+                    } else {
+                        seasonProfits.forEach { (season, inc, exp) ->
+                            val profit = inc - exp
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(season, color = SlateInk)
+                                Text("₹${profit.toInt()}", fontWeight = FontWeight.Bold, color = if (profit >= 0) PresentGreen else AbsentRed)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Crop Profitability
         item {
             LedgerCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

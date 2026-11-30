@@ -2,6 +2,8 @@ package com.farm.hisab
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 // 1. Workers (Permanent & Temporary)
@@ -255,6 +257,35 @@ abstract class FarmDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: FarmDatabase? = null
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `farm_plots` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `area` TEXT NOT NULL, `location` TEXT NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `crop_seasons` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `cropName` TEXT NOT NULL, `seasonName` TEXT NOT NULL, `farmId` INTEGER, `sowingDate` TEXT NOT NULL, `harvestDate` TEXT NOT NULL, `isArchived` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `expense_categories` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `isCustom` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `parties` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `phone` TEXT NOT NULL, `role` TEXT NOT NULL, `notes` TEXT NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `farm_transactions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `date` TEXT NOT NULL, `type` TEXT NOT NULL, `farmId` INTEGER, `cropSeasonId` INTEGER, `partyId` INTEGER, `category` TEXT NOT NULL, `quantity` REAL, `rate` REAL, `totalAmount` REAL NOT NULL, `paidAmount` REAL NOT NULL, `paymentStatus` TEXT NOT NULL, `dueDate` TEXT NOT NULL, `notes` TEXT NOT NULL, `attachmentPath` TEXT NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `farm_activities` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `date` TEXT NOT NULL, `cropSeasonId` INTEGER NOT NULL, `activityType` TEXT NOT NULL, `cost` REAL NOT NULL, `notes` TEXT NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `contracts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `buyerOrCompany` TEXT NOT NULL, `cropName` TEXT NOT NULL, `agreedRate` REAL NOT NULL, `unit` TEXT NOT NULL, `totalAgreedQty` REAL NOT NULL, `startDate` TEXT NOT NULL, `notes` TEXT NOT NULL, `isClosed` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `contract_deliveries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `contractId` INTEGER NOT NULL, `date` TEXT NOT NULL, `quantity` REAL NOT NULL, `amount` REAL NOT NULL, `receivedAmount` REAL NOT NULL, `notes` TEXT NOT NULL)"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): FarmDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -262,7 +293,7 @@ abstract class FarmDatabase : RoomDatabase() {
                     FarmDatabase::class.java,
                     "farm_hisab_db"
                 )
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .addMigrations(MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
                 instance
