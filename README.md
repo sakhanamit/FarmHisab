@@ -4,12 +4,12 @@
 
 **Complete offline-first Android ledger for farm income, expenses, crops, contracts, party khata, and labour payroll.**
 
-[![Release](https://img.shields.io/badge/Release-v3.0-11382B?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v3.0)
+[![Release](https://img.shields.io/badge/Release-v3.1-11382B?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v3.1)
 [![Platform](https://img.shields.io/badge/Android-API%2026%2B-1F5C46?style=flat-square&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-196F4E?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Room](https://img.shields.io/badge/Database-Room%20SQLite-C26D1F?style=flat-square)](https://developer.android.com/training/data-storage/room)
 
-[**Download v3.0 APK (1.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
+[**Download v3.1 APK (1.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
 
 </div>
 
@@ -70,16 +70,17 @@
 
 ## Backup, Reminders & Security
 
-- **Google Drive / Local Backup**: Full JSON backup & restore with **Off / Daily / Weekly / Monthly** schedule.
+- **Google Drive Auto-Backup & New-Device Restore**: Android cloud backup & device transfer (`allowBackup="true"`, `dataExtractionRules`) plus scheduled Off/Daily/Weekly/Monthly JSON backup & restore.
+- **Data Preservation on Updates**: Non-destructive Room `MIGRATION_3_4` keeps existing worker & attendance records intact across app updates.
 - **Daily Entry Reminder**: 7:00 PM notification reminder via `AlarmManager` + `NotificationChannel`.
 - **In-App Update Check**: Three-dot menu checks GitHub Releases & Tags over HTTPS.
-- **Hardened**: `allowBackup="false"`, `usesCleartextTraffic="false"`, non-exported `FileProvider`, `DailyReminderReceiver`, and `BackupReceiver`.
+- **Hardened**: `usesCleartextTraffic="false"`, non-exported `FileProvider`, `DailyReminderReceiver`, and `BackupReceiver`.
 
 ---
 
-## Release Notes (v3.0)
+## Release Notes (v3.1)
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the complete v3.0 changelog.
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the complete v3.1 changelog.
 
 ---
 
