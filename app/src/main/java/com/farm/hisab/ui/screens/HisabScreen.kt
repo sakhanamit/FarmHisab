@@ -18,8 +18,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.farm.hisab.FarmPlot
 import com.farm.hisab.FarmViewModel
 import com.farm.hisab.Worker
+import com.farm.hisab.WorkerMonthlySummary
 import com.farm.hisab.ui.components.*
 import com.farm.hisab.ui.theme.*
 
@@ -31,9 +33,12 @@ fun HisabScreen(
     val selectedMonth by viewModel.selectedMonth.collectAsState()
     val summaries by viewModel.monthlySummaries.collectAsState()
     val overallStats by viewModel.overallMonthStats.collectAsState()
+    val farms by viewModel.farms.collectAsState()
+    val todayDate by viewModel.selectedDate.collectAsState()
 
     var showMonthPicker by remember { mutableStateOf(false) }
     var editingWorker by remember { mutableStateOf<Worker?>(null) }
+    var payCrewTarget by remember { mutableStateOf<WorkerMonthlySummary?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -176,7 +181,7 @@ fun HisabScreen(
                                 Text("Earned: ₹${summary.grossSalary.toInt()}", style = MaterialTheme.typography.labelMedium, color = MutedInk)
                                 Text("Advance: ₹${summary.totalAdvancePaid.toInt()}", style = MaterialTheme.typography.labelMedium, color = AbsentRed)
                             }
-                            Column(horizontalAlignment = Alignment.End) {
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("Net Due", style = MaterialTheme.typography.labelSmall, color = MutedInk)
                                 Text(
                                     text = "₹${summary.netPayable.toInt()}",
@@ -184,6 +189,13 @@ fun HisabScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = if (summary.netPayable >= 0) ForestPrimary else AbsentRed
                                 )
+                                FilledTonalButton(
+                                    onClick = { payCrewTarget = summary },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("Pay Crew", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -210,4 +222,94 @@ fun HisabScreen(
             }
         )
     }
+
+    payCrewTarget?.let { targetSummary ->
+        PayCrewDialog(
+            summary = targetSummary,
+            farms = farms,
+            todayDate = todayDate,
+            onDismiss = { payCrewTarget = null },
+            onPay = { amount, farmId, date, notes ->
+                viewModel.payCrewToLedger(
+                    worker = targetSummary.worker,
+                    amount = amount,
+                    farmId = farmId,
+                    date = date,
+                    notes = notes
+                )
+                payCrewTarget = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun PayCrewDialog(
+    summary: WorkerMonthlySummary,
+    farms: List<FarmPlot>,
+    todayDate: String,
+    onDismiss: () -> Unit,
+    onPay: (amount: Double, farmId: Int?, date: String, notes: String) -> Unit
+) {
+    var amountText by remember {
+        mutableStateOf(summary.netPayable.coerceAtLeast(0.0).toInt().takeIf { it > 0 }?.toString() ?: "")
+    }
+    var selectedFarmId by remember { mutableStateOf<Int?>(null) } // null = Daily Book
+    var date by remember { mutableStateOf(todayDate) }
+    var notes by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        title = {
+            Text("Pay Crew • ${summary.worker.name}", fontWeight = FontWeight.Bold, color = ForestPrimary)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it },
+                    label = { Text("Wage Amount ₹") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Assign Wage Expense To:", style = MaterialTheme.typography.labelMedium, color = MutedInk)
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        FilterChip(
+                            selected = selectedFarmId == null,
+                            onClick = { selectedFarmId = null },
+                            label = { Text("Daily Book") }
+                        )
+                    }
+                    items(farms.size) { idx ->
+                        val farm = farms[idx]
+                        FilterChip(
+                            selected = selectedFarmId == farm.id,
+                            onClick = { selectedFarmId = farm.id },
+                            label = { Text(farm.name) }
+                        )
+                    }
+                }
+                MiniCalendarDateField(value = date, onDateSelected = { date = it }, label = "Payment Date")
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Notes (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val amt = amountText.toDoubleOrNull() ?: 0.0
+                    if (amt > 0.0) onPay(amt, selectedFarmId, date, notes)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary)
+            ) { Text("Record Payment") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }

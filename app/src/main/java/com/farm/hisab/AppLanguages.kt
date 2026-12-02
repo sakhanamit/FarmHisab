@@ -18,6 +18,10 @@ data class AppStrings(
     val navLabour: String,
     val navKhata: String,
     val navReports: String,
+    val navMyCrops: String,
+    val navEntries: String,
+    val navParties: String,
+    val navMore: String,
     val addEntry: String,
     val income: String,
     val expense: String,
@@ -42,6 +46,10 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
         navLabour = "Labour",
         navKhata = "Khata",
         navReports = "Reports",
+        navMyCrops = "My Crops",
+        navEntries = "Entries",
+        navParties = "Parties",
+        navMore = "More",
         addEntry = "Add Entry",
         income = "Income",
         expense = "Expense",
@@ -64,6 +72,10 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
         navLabour = "मजदूर",
         navKhata = "खाता",
         navReports = "रिपोर्ट",
+        navMyCrops = "मेरी फसलें",
+        navEntries = "एंट्रीज़",
+        navParties = "पार्टियां",
+        navMore = "अधिक",
         addEntry = "एंट्री जोड़ें",
         income = "आमदनी",
         expense = "खर्च",
@@ -86,6 +98,10 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
         navLabour = "મજૂર",
         navKhata = "ખાતું",
         navReports = "રિપોર્ટ",
+        navMyCrops = "મારા પાક",
+        navEntries = "એન્ટ્રીઝ",
+        navParties = "પાર્ટીઓ",
+        navMore = "વધુ",
         addEntry = "એન્ટ્રી ઉમેરો",
         income = "આવક",
         expense = "ખર્ચ",
@@ -108,6 +124,10 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
         navLabour = "मजूर",
         navKhata = "खाते",
         navReports = "अहवाल",
+        navMyCrops = "माझी पिके",
+        navEntries = "नोंदी",
+        navParties = "पार्ट्या",
+        navMore = "अधिक",
         addEntry = "नोंद जोडा",
         income = "उत्पन्न",
         expense = "खर्च",
@@ -130,6 +150,10 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
         navLabour = "ਮਜ਼ਦੂਰ",
         navKhata = "ਖਾਤਾ",
         navReports = "ਰਿਪੋਰਟ",
+        navMyCrops = "ਮੇਰੀਆਂ ਫਸਲਾਂ",
+        navEntries = "ਐਂਟਰੀਆਂ",
+        navParties = "ਪਾਰਟੀਆਂ",
+        navMore = "ਹੋਰ",
         addEntry = "ਐਂਟਰੀ ਜੋੜੋ",
         income = "ਆਮਦਨ",
         expense = "ਖਰਚਾ",
@@ -164,5 +188,150 @@ object LanguagePrefs {
             .edit()
             .putString(KEY_LANG, lang.code)
             .apply()
+    }
+}
+
+object FarmBookPrefs {
+    private const val PREFS = "farmhisab_prefs"
+    private const val KEY_CONTRACT_FARMING = "contract_farming_enabled"
+    private const val KEY_ACTIVE_BOOK = "active_book_name"
+    private const val KEY_BOOKS_LIST = "books_list"
+    private const val KEY_ONBOARDING_DONE = "onboarding_completed"
+    private const val DEFAULT_BOOK = "Main Farm Book"
+
+    fun hasCompletedOnboarding(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ONBOARDING_DONE, false)
+    }
+
+    fun setOnboardingCompleted(context: Context, completed: Boolean = true) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_ONBOARDING_DONE, completed)
+            .apply()
+    }
+
+    fun isContractFarmingEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_CONTRACT_FARMING, true)
+    }
+
+    fun setContractFarmingEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_CONTRACT_FARMING, enabled)
+            .apply()
+    }
+
+    fun getBooks(context: Context): List<String> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_BOOKS_LIST, DEFAULT_BOOK) ?: DEFAULT_BOOK
+        val parsed = raw.split("|").map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        return parsed.ifEmpty { listOf(DEFAULT_BOOK) }
+    }
+
+    fun getActiveBook(context: Context): String {
+        val books = getBooks(context)
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_ACTIVE_BOOK, books.first()) ?: books.first()
+        return if (saved in books) saved else books.first()
+    }
+
+    fun setActiveBook(context: Context, bookName: String) {
+        val clean = bookName.trim().replace("|", "-")
+        if (clean.isBlank()) return
+        val books = (getBooks(context) + clean).distinct()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_BOOKS_LIST, books.joinToString("|"))
+            .putString(KEY_ACTIVE_BOOK, clean)
+            .apply()
+    }
+
+    fun getOwnerName(context: Context): String {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("owner_name", "") ?: ""
+    }
+
+    fun setOwnerName(context: Context, name: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString("owner_name", name.trim())
+            .apply()
+    }
+
+    fun getThemeMode(context: Context): String {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("theme_mode", "LIGHT") ?: "LIGHT"
+    }
+
+    fun setThemeMode(context: Context, mode: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString("theme_mode", mode)
+            .apply()
+    }
+
+    fun getSeasonStartMonth(context: Context): String {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("season_start_month", "July") ?: "July"
+    }
+
+    fun setSeasonStartMonth(context: Context, month: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString("season_start_month", month)
+            .apply()
+    }
+
+    fun getUnitsLabel(context: Context): String {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("units_label", "Acre / Bigha") ?: "Acre / Bigha"
+    }
+
+    fun setUnitsLabel(context: Context, units: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString("units_label", units)
+            .apply()
+    }
+
+    fun getFarmGroupName(context: Context): String {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("farm_group_name", "") ?: ""
+    }
+
+    fun setFarmGroupName(context: Context, name: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString("farm_group_name", name.trim())
+            .apply()
+    }
+
+    fun isLocationAdvisoriesEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean("location_advisories_enabled", false)
+    }
+
+    fun setLocationAdvisoriesEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("location_advisories_enabled", enabled)
+            .apply()
+    }
+
+    fun getDismissedAlertIds(context: Context): Set<String> {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet("dismissed_alert_ids", emptySet())
+            ?.toSet() ?: emptySet()
+    }
+
+    fun dismissAlert(context: Context, alertId: String): Set<String> {
+        val updated = getDismissedAlertIds(context) + alertId
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet("dismissed_alert_ids", updated)
+            .apply()
+        return updated
     }
 }

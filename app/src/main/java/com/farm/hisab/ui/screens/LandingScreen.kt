@@ -1,317 +1,632 @@
 package com.farm.hisab.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.farm.hisab.FarmViewModel
-import com.farm.hisab.LocalAppStrings
-import com.farm.hisab.Worker
+import com.farm.hisab.*
 import com.farm.hisab.ui.components.LedgerCard
-import com.farm.hisab.ui.components.WorkerAvatar
-import com.farm.hisab.ui.components.WorkerTypeChip
-import com.farm.hisab.ui.components.formatYearMonthLabel
 import com.farm.hisab.ui.theme.*
 
 @Composable
 fun LandingScreen(
     viewModel: FarmViewModel,
+    activeBook: String,
+    books: List<String>,
+    onSelectBook: (String) -> Unit,
+    ownerName: String = "",
+    contractFarmingEnabled: Boolean,
     onNavigateTab: (Int) -> Unit,
-    onOpenCrops: () -> Unit,
+    onOpenFarms: () -> Unit,
+    onOpenFarmLedger: (Int) -> Unit,
+    onOpenLabour: () -> Unit,
+    onOpenReports: () -> Unit,
     onOpenContracts: () -> Unit,
     onOpenBackup: () -> Unit,
-    onAddWorker: () -> Unit,
-    onSelectWorker: (Worker) -> Unit
+    onOpenHelp: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
-    val todayStats by viewModel.todayStats.collectAsState()
-    val currentMonth by viewModel.selectedMonth.collectAsState()
-    val workers by viewModel.workers.collectAsState()
-    val transactions by viewModel.activeTransactions.collectAsState()
-    val partySummaries by viewModel.partyLedgerSummaries.collectAsState()
-    val strings = LocalAppStrings.current
+    val transactions by viewModel.unfilteredActiveTransactions.collectAsState()
+    val cropSummaries by viewModel.cropProfitSummaries.collectAsState()
+    val farms by viewModel.farms.collectAsState()
+    val context = LocalContext.current
 
-    val farmNetProfit = remember(transactions) {
-        transactions.filter { it.type == "INCOME" }.sumOf { it.totalAmount } -
-            transactions.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount }
+    var showBookMenu by remember { mutableStateOf(false) }
+    var showNewBookDialog by remember { mutableStateOf(false) }
+    var newBookName by remember { mutableStateOf("") }
+
+    val seasonIncome = remember(transactions) {
+        transactions.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
     }
-    val totalUdhar = remember(partySummaries) {
-        partySummaries.sumOf { it.pendingReceivable }
+    val seasonExpense = remember(transactions) {
+        transactions.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount }
+    }
+    val seasonProfit = seasonIncome - seasonExpense
+    val activeCrops = remember(cropSummaries) {
+        cropSummaries.filter { !it.crop.isArchived }
+    }
+    val lastBackupTime = remember { BackupManager.getLastBackupTime(context) }
+    var dismissedAlertIds by remember { mutableStateOf(FarmBookPrefs.getDismissedAlertIds(context)) }
+    val smartAlerts = remember(activeCrops, farms, transactions, lastBackupTime, dismissedAlertIds) {
+        SmartAlertsEngine.generateAlerts(
+            crops = activeCrops.map { it.crop },
+            farms = farms,
+            transactions = transactions,
+            lastBackupTime = lastBackupTime,
+            locationEnabled = FarmBookPrefs.isLocationAdvisoriesEnabled(context)
+        ).filterNot { it.id in dismissedAlertIds }
+    }
+    val dailyBookOverheads = remember(transactions) {
+        transactions.filter { it.farmId == null && it.cropSeasonId == null && it.type == "EXPENSE" }
+            .sumOf { it.totalAmount }
     }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .background(CanvasBg)
+            .statusBarsPadding()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)
     ) {
-        // Editorial Gradient Hero Card
+        // 1. Clean Warm Editorial Top Bar: Sprout + FarmHisab + Settings Gear (matching Option 1)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showBookMenu = true }
+                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Eco,
+                            contentDescription = null,
+                            tint = ForestPrimary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Text(
+                            text = "FarmHisab",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 23.sp,
+                            letterSpacing = (-0.5).sp,
+                            color = SlateInk
+                        )
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Switch Book", tint = MutedInk, modifier = Modifier.size(18.dp))
+                    }
+                    DropdownMenu(expanded = showBookMenu, onDismissRequest = { showBookMenu = false }) {
+                        books.forEach { book ->
+                            DropdownMenuItem(
+                                text = { Text(book, fontWeight = if (book == activeBook) FontWeight.Bold else FontWeight.Normal) },
+                                leadingIcon = { if (book == activeBook) Icon(Icons.Default.Check, contentDescription = null, tint = ForestPrimary) },
+                                onClick = {
+                                    showBookMenu = false
+                                    onSelectBook(book)
+                                }
+                            )
+                        }
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("+ New Farm Book", color = ForestPrimary, fontWeight = FontWeight.Bold) },
+                            onClick = {
+                                showBookMenu = false
+                                newBookName = ""
+                                showNewBookDialog = true
+                            }
+                        )
+                    }
+                }
+
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Settings",
+                        tint = SlateInk,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+
+        // 2. Deep Olive-Forest Net Balance Hero Card with Leaf Watermark (matching Option 1)
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.linearGradient(colors = listOf(ForestPrimary, ForestAccent)))
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xFF284B77), Color(0xFF193252))
+                        )
+                    )
             ) {
+                // Subtle botanical leaf watermark on right
+                Canvas(
+                    modifier = Modifier
+                        .matchParentSize()
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val stem = Path().apply {
+                        moveTo(w * 0.96f, h * 0.08f)
+                        quadraticTo(w * 0.80f, h * 0.45f, w * 0.72f, h * 0.85f)
+                    }
+                    drawPath(stem, color = Color.White.copy(alpha = 0.08f), style = Stroke(width = 3f))
+                    for (i in 0..4) {
+                        val t = i * 0.16f + 0.14f
+                        val cx = w * (0.92f - t * 0.22f)
+                        val cy = h * t
+                        drawOval(
+                            color = Color.White.copy(alpha = 0.06f),
+                            topLeft = Offset(cx - 28f, cy - 12f),
+                            size = Size(52f, 22f),
+                            style = Stroke(width = 2f)
+                        )
+                    }
+                }
+
                 Column(
                     modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color.White.copy(alpha = 0.14f)
+                        shape = RoundedCornerShape(50),
+                        color = HarvestAmber
                     ) {
                         Text(
-                            text = "FIELD LEDGER • ${formatYearMonthLabel(currentMonth)}",
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AmberTint
+                            text = activeBook,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF1E2922)
                         )
                     }
 
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Farm Payroll & Hisab, Offline.",
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 24.sp,
-                            lineHeight = 29.sp,
+                            text = "₹${seasonProfit.toInt()}",
+                            fontSize = 36.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-1).sp,
                             color = Color.White
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Crop income, farm expenses, contracts, labour attendance, and party khata — all on your phone.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ForestTint.copy(alpha = 0.9f)
+                            text = if (ownerName.isNotBlank()) "Net Farm Balance • $ownerName" else "Net Farm Balance",
+                            fontSize = 14.sp,
+                            color = Color.White.copy(alpha = 0.78f)
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(2.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color.White.copy(alpha = 0.12f)
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(strings.netProfit, style = MaterialTheme.typography.labelSmall, color = ForestTint)
-                                Text(
-                                    text = "₹${farmNetProfit.toInt()}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Income", fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f))
+                            Text("₹${seasonIncome.toInt()}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = HarvestAmber)
                         }
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color.White.copy(alpha = 0.12f)
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(strings.pendingUdhar, style = MaterialTheme.typography.labelSmall, color = AmberTint)
-                                Text(
-                                    text = "₹${totalUdhar.toInt()}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = AmberTint,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-
-                    Button(
-                        onClick = { onNavigateTab(1) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = ForestPrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Open Daily Farm Hisab", fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
-        }
-
-        // Quick Access Grid
-        item {
-            Text(
-                text = "Quick Access",
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-                color = SlateInk
-            )
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickActionTile(
-                        title = strings.cropsActivities,
-                        subtitle = "Seasons, P&L & Archive",
-                        icon = Icons.Default.Eco,
-                        tint = PresentTint,
-                        iconColor = PresentGreen,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenCrops
-                    )
-                    QuickActionTile(
-                        title = strings.contracts,
-                        subtitle = "Buyer Contracts",
-                        icon = Icons.Default.Handshake,
-                        tint = AmberTint,
-                        iconColor = TemporaryOrange,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenContracts
-                    )
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickActionTile(
-                        title = strings.navLabour,
-                        subtitle = "${todayStats.presentCount}/${todayStats.totalWorkers} Present Today",
-                        icon = Icons.Default.Groups,
-                        tint = PermanentTint,
-                        iconColor = PermanentBlue,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigateTab(2) }
-                    )
-                    QuickActionTile(
-                        title = strings.backupDrive,
-                        subtitle = "Auto Backup & Restore",
-                        icon = Icons.Default.CloudUpload,
-                        tint = ForestTint,
-                        iconColor = ForestPrimary,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenBackup
-                    )
-                }
-            }
-        }
-
-        if (workers.isEmpty()) {
-            item {
-                LedgerCard {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "No workers added yet",
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            color = SlateInk
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(34.dp)
+                                .background(Color.White.copy(alpha = 0.2f))
                         )
-                        Text(
-                            text = "Start by adding your Permanent or Daily Wage farm workers to mark attendance and track hisab.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MutedInk
-                        )
-                        Button(
-                            onClick = onAddWorker,
-                            colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add First Worker", fontWeight = FontWeight.Bold)
+                        Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
+                            Text("Expense", fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f))
+                            Text("₹${seasonExpense.toInt()}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE07A54))
                         }
                     }
                 }
             }
-        } else {
-            item {
+        }
+
+        // 3. Daily Book Quick Summary (clean non-plot overheads card)
+        item {
+            LedgerCard(modifier = Modifier.fillMaxWidth().clickable { onNavigateTab(1) }) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Daily Book Overheads", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = SlateInk)
+                        Text(
+                            "Tractor, diesel, equipment & general farm costs",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MutedInk
+                        )
+                    }
                     Text(
-                        text = "Active Crew (${workers.size})",
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = SlateInk
+                        text = "-₹${dailyBookOverheads.toInt()}",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        color = AbsentRed
                     )
-                    TextButton(onClick = { onNavigateTab(2) }) {
-                        Text("See all", color = ForestPrimary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        // 4. Active Farm Plots (Illustrated Cards matching Option 1)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Active Farm Plots", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = SlateInk)
+                Text(
+                    text = "View all",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    color = ForestPrimary,
+                    modifier = Modifier.clickable { onNavigateTab(2) }
+                )
+            }
+        }
+
+        item {
+            if (farms.isEmpty()) {
+                LedgerCard(modifier = Modifier.fillMaxWidth().clickable { onNavigateTab(2) }) {
+                    Row(
+                        modifier = Modifier.padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(ForestTint),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = ForestPrimary)
+                        }
+                        Column {
+                            Text("Add your first farm plot", fontWeight = FontWeight.Bold, color = SlateInk)
+                            Text("Track Acres / Bigha and independent farm profit", style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                        }
+                    }
+                }
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    itemsIndexed(farms, key = { _, f -> f.id }) { index, farm ->
+                        val farmTx = transactions.filter { it.farmId == farm.id }
+                        val rawProfit = farmTx.filter { it.type == "INCOME" }.sumOf { it.totalAmount } -
+                            farmTx.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount }
+                        val profit = viewModel.shareAdjustedAmount(rawProfit, farm)
+                        val isGolden = index % 2 == 1
+                        Surface(
+                            modifier = Modifier
+                                .width(196.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable { onOpenFarmLedger(farm.id) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = CardSurface,
+                            border = BorderStroke(1.dp, CardBorder)
+                        ) {
+                            Column {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Text(
+                                        text = farm.name,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = SlateInk,
+                                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                    )
+                                    if (farm.area.isNotBlank()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = ForestTint
+                                        ) {
+                                            Text(
+                                                text = farm.area,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ForestPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                                Box(modifier = Modifier.fillMaxWidth().height(104.dp)) {
+                                    EditorialFieldArt(
+                                        isGoldenHarvest = isGolden,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Text(
+                                        text = "₹${profit.toInt()}",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 18.sp,
+                                        color = Color.White,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(10.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
+        }
 
-            items(workers.take(4), key = { it.id }) { worker ->
-                LedgerCard(onClick = { onSelectWorker(worker) }) {
+        // 5. Recent Activity Card (matching Option 1)
+        item {
+            LedgerCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            WorkerAvatar(worker, sizeDp = 40)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(worker.name, style = MaterialTheme.typography.titleMedium, color = SlateInk)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                WorkerTypeChip(worker)
+                        Text("Recent Activity", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
+                        Text(
+                            text = "Ledger >",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ForestPrimary,
+                            modifier = Modifier.clickable { onNavigateTab(1) }
+                        )
+                    }
+                    if (transactions.isEmpty()) {
+                        Text("No entries yet. Tap Add Expense or Sell Crop above.", style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                    } else {
+                        transactions.take(4).forEachIndexed { idx, tx ->
+                            val isIncome = tx.type == "INCOME"
+                            if (idx > 0) HorizontalDivider(color = CardBorder, thickness = 0.5.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(tx.category, fontWeight = FontWeight.Medium, color = SlateInk, fontSize = 15.sp)
+                                    Text(tx.date, style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                                }
+                                Text(
+                                    text = "${if (isIncome) "+" else "-"}₹${tx.totalAmount.toInt()}",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = if (isIncome) ForestPrimary else AbsentRed
+                                )
                             }
                         }
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Open Register", tint = MutedInk, modifier = Modifier.size(18.dp))
                     }
                 }
             }
+        }
+
+        // 6. Contextual Smart Alerts
+        if (smartAlerts.isNotEmpty()) {
+            item {
+                LedgerCard {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.Lightbulb, contentDescription = null, tint = HarvestAmber, modifier = Modifier.size(17.dp))
+                            Text("Smart Farm Advisories", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = SlateInk)
+                        }
+                        smartAlerts.forEach { alert ->
+                            val isWarn = alert.severity == AlertSeverity.WARNING
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isWarn) AmberTint else SubtleSurface,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(alert.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SlateInk)
+                                        Text(alert.message, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            dismissedAlertIds = FarmBookPrefs.dismissAlert(context, alert.id)
+                                        },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = "Dismiss notification",
+                                            tint = MutedInk,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showNewBookDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewBookDialog = false },
+            containerColor = CardSurface,
+            title = { Text("Create New Farm Book", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = newBookName,
+                    onValueChange = { newBookName = it },
+                    label = { Text("Book Name (e.g. K.P Farms)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newBookName.isNotBlank()) {
+                            onSelectBook(newBookName.trim())
+                            showNewBookDialog = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary)
+                ) { Text("Create & Switch") }
+            },
+            dismissButton = { TextButton(onClick = { showNewBookDialog = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun EditorialQuickTile(
+    modifier: Modifier = Modifier,
+    icon: ImageVector,
+    accent: Color,
+    label: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = CardSurface,
+        border = BorderStroke(1.dp, CardBorder)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                modifier = Modifier.padding(top = 12.dp, bottom = 10.dp, start = 4.dp, end = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(accent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    text = label,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SlateInk,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(accent)
+            )
         }
     }
 }
 
 @Composable
-private fun QuickActionTile(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    tint: Color,
-    iconColor: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+private fun EditorialFieldArt(
+    isGoldenHarvest: Boolean,
+    modifier: Modifier = Modifier
 ) {
-    LedgerCard(modifier = modifier, onClick = onClick) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(tint),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = title, tint = iconColor, modifier = Modifier.size(20.dp))
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (isGoldenHarvest) {
+            drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFF6E3B4), Color(0xFFE7B85B))))
+            val hill1 = Path().apply {
+                moveTo(0f, h * 0.42f)
+                quadraticTo(w * 0.45f, h * 0.25f, w, h * 0.45f)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
             }
-            Column {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = SlateInk, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MutedInk, fontSize = 11.sp)
+            drawPath(hill1, color = Color(0xFFD69A32))
+            val hill2 = Path().apply {
+                moveTo(0f, h * 0.65f)
+                quadraticTo(w * 0.55f, h * 0.48f, w, h * 0.68f)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
             }
+            drawPath(hill2, color = Color(0xFF9E681B))
+        } else {
+            drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFE2EBD5), Color(0xFFACC68B))))
+            val hill1 = Path().apply {
+                moveTo(0f, h * 0.36f)
+                quadraticTo(w * 0.5f, h * 0.22f, w, h * 0.42f)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(hill1, color = Color(0xFF6B9447))
+            val soil = Path().apply {
+                moveTo(0f, h * 0.55f)
+                quadraticTo(w * 0.4f, h * 0.40f, w, h * 0.58f)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(soil, color = Color(0xFF8C4627))
         }
+        // Dark bottom scrim so white ₹profit text is always crisp
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)),
+                startY = h * 0.45f,
+                endY = h
+            )
+        )
     }
+}
+
+@Composable
+internal fun FarmIllustrationBanner(modifier: Modifier = Modifier) {
+    EditorialFieldArt(isGoldenHarvest = false, modifier = modifier)
 }

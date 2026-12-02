@@ -44,6 +44,7 @@ object BackupManager {
     private const val PREFS = "farmhisab_prefs"
     private const val KEY_SCHEDULE = "backup_schedule"
     private const val KEY_LAST_BACKUP = "last_backup_time"
+    private const val KEY_LAST_BACKUP_SIZE = "last_backup_size"
     private const val KEY_LINKED_URI = "linked_backup_uri"
     private const val REQUEST_CODE = 4001
 
@@ -80,6 +81,19 @@ object BackupManager {
     fun getLastBackupTime(context: Context): String {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_LAST_BACKUP, "Never") ?: "Never"
+    }
+
+    fun getLastBackupSize(context: Context): String {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_BACKUP_SIZE, "—") ?: "—"
+    }
+
+    internal fun formatByteSize(bytes: Long): String {
+        if (bytes < 1024L) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
+        val mb = kb / 1024.0
+        return String.format(Locale.US, "%.2f MB", mb)
     }
 
     fun setSchedule(context: Context, schedule: BackupSchedule) {
@@ -201,17 +215,66 @@ object BackupManager {
         }
         root.put("contract_deliveries", delArr)
 
+        val jsonText = root.toString(2)
         val now = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
+        val sizeLabel = formatByteSize(jsonText.toByteArray(Charsets.UTF_8).size.toLong())
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_LAST_BACKUP, now).apply()
+            .edit()
+            .putString(KEY_LAST_BACKUP, now)
+            .putString(KEY_LAST_BACKUP_SIZE, sizeLabel)
+            .apply()
 
-        return root.toString(2)
+        return jsonText
+    }
+
+    data class DetectedBackup(
+        val file: File,
+        val name: String,
+        val sizeFormatted: String,
+        val modifiedTimeFormatted: String
+    )
+
+    fun detectAvailableBackups(context: Context): List<DetectedBackup> {
+        val candidates = mutableListOf<File>()
+        val internalDir = File(context.filesDir, "backups")
+        if (internalDir.exists()) {
+            internalDir.listFiles { f -> f.isFile && f.name.endsWith(".json", ignoreCase = true) }
+                ?.let { candidates.addAll(it) }
+        }
+        val externalDir = context.getExternalFilesDir("backups")
+        if (externalDir != null && externalDir.exists()) {
+            externalDir.listFiles { f -> f.isFile && f.name.endsWith(".json", ignoreCase = true) }
+                ?.let { candidates.addAll(it) }
+        }
+        val fmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+        return candidates
+            .filter { it.length() > 10L }
+            .distinctBy { it.absolutePath }
+            .sortedByDescending { it.lastModified() }
+            .map { file ->
+                DetectedBackup(
+                    file = file,
+                    name = file.name,
+                    sizeFormatted = formatByteSize(file.length()),
+                    modifiedTimeFormatted = fmt.format(Date(file.lastModified()))
+                )
+            }
+    }
+
+    suspend fun restoreFromFile(context: Context, file: File): Boolean {
+        return try {
+            val json = file.readText(Charsets.UTF_8)
+            restoreFromJson(context, json)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     suspend fun createLocalBackupFile(context: Context): File {
         val dir = File(context.filesDir, "backups").apply { mkdirs() }
         val file = File(dir, "FarmHisab_Backup.json")
         file.writeText(exportJson(context), Charsets.UTF_8)
+        AppHealthMonitor.recordEvent(context, "BACKUP", "OK", "Local JSON backup written")
         return file
     }
 
@@ -222,9 +285,66 @@ object BackupManager {
         }
     }
 
+    suspend fun backupToGoogleDrive(
+        context: Context,
+        accessToken: String,
+        client: GoogleDriveBackupClient = GoogleDriveBackupClient()
+    ): DriveBackupResult {
+        val json = exportJson(context)
+        val result = client.uploadBackup(accessToken, json)
+        when (result) {
+            is DriveBackupResult.Success ->
+                AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "OK", "Cloud upload succeeded")
+            is DriveBackupResult.Unauthorized -> {
+                GoogleDriveOAuthHelper.markConnected(context, false)
+                AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "UNAUTHORIZED", result.message)
+            }
+            is DriveBackupResult.RateLimited ->
+                AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "RATE_LIMITED", result.message)
+            is DriveBackupResult.Error ->
+                AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "ERROR", result.message)
+        }
+        return result
+    }
+
+    suspend fun restoreFromGoogleDrive(
+        context: Context,
+        accessToken: String,
+        client: GoogleDriveBackupClient = GoogleDriveBackupClient()
+    ): DriveBackupResult {
+        val result = client.downloadBackup(accessToken)
+        if (result is DriveBackupResult.Unauthorized) {
+            GoogleDriveOAuthHelper.markConnected(context, false)
+            AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "UNAUTHORIZED", result.message)
+            return result
+        }
+        if (result is DriveBackupResult.Success) {
+            val ok = restoreFromJson(context, result.payload.orEmpty())
+            if (!ok) {
+                AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "ERROR", "Invalid cloud backup format")
+                return DriveBackupResult.Error("Invalid cloud backup format")
+            }
+            AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "OK", "Cloud restore succeeded")
+        } else if (result is DriveBackupResult.Error) {
+            AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "ERROR", result.message)
+        } else if (result is DriveBackupResult.RateLimited) {
+            AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "RATE_LIMITED", result.message)
+        }
+        return result
+    }
+
     suspend fun restoreFromUri(context: Context, uri: Uri): Boolean {
         return try {
             val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return false
+            restoreFromJson(context, text)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun restoreFromJson(context: Context, text: String): Boolean {
+        return try {
+            if (text.isBlank()) return false
             val root = JSONObject(text)
             if (root.optString("app") != "FarmHisab") return false
             val dao = FarmDatabase.getDatabase(context).farmDao()

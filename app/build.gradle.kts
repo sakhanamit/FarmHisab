@@ -1,9 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp") version "2.3.6" // Matches Kotlin 2.0+
 }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
+fun resolveSigningValue(propKey: String, envKey: String): String? =
+    keystoreProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.farm.hisab"
@@ -13,12 +26,26 @@ android {
         applicationId = "com.farm.hisab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "3.1"
+        versionCode = 7
+        versionName = "4.0"
     }
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    signingConfigs {
+        val storePath = resolveSigningValue("KEYSTORE_FILE", "FARMHISAB_KEYSTORE_FILE")
+        val storePass = resolveSigningValue("KEYSTORE_PASSWORD", "FARMHISAB_KEYSTORE_PASSWORD")
+        val alias = resolveSigningValue("KEY_ALIAS", "FARMHISAB_KEY_ALIAS")
+        val keyPass = resolveSigningValue("KEY_PASSWORD", "FARMHISAB_KEY_PASSWORD")
+        if (storePath != null && storePass != null && alias != null && keyPass != null) {
+            create("release") {
+                storeFile = file(storePath)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
     }
     buildTypes {
         release {
@@ -28,7 +55,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -59,4 +86,10 @@ dependencies {
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
+
+    // Google Play Services Auth (OAuth 2.0 AuthorizationClient for Drive appDataFolder)
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
+
+    // Unit Testing
+    testImplementation("junit:junit:4.13.2")
 }

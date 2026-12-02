@@ -53,8 +53,12 @@ object ReportExporter {
         reportType: WorkerReportType,
         allReportLogs: List<DailyLog>
     ): WorkerReportData {
+        val monthSet = selectedMonths.toSet()
         val workerLogs = allReportLogs
-            .filter { it.workerId == worker.id }
+            .filter {
+                it.workerId == worker.id &&
+                    (monthSet.isEmpty() || (it.date.length >= 7 && it.date.substring(0, 7) in monthSet))
+            }
             .sortedBy { it.date }
 
         val presentCount = workerLogs.count { it.attendance == 1.0 }
@@ -87,6 +91,15 @@ object ReportExporter {
 
     private fun reportsDir(context: Context): File {
         return File(context.cacheDir, "reports").apply { mkdirs() }
+    }
+
+    internal fun sanitizeCsvCell(value: String): String {
+        val neutralized = if (value.isNotEmpty() && value[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
+            "'$value"
+        } else {
+            value
+        }
+        return "\"${neutralized.replace("\"", "\"\"")}\""
     }
 
     private fun safeFileName(name: String): String {
@@ -256,8 +269,8 @@ object ReportExporter {
         // UTF-8 BOM for clean Excel rendering of ₹
         sb.append('\uFEFF')
         sb.append("FarmHisab Worker Report,${data.reportType.label}\n")
-        sb.append("Worker,\"${data.worker.name}\",Type,${data.worker.type}\n")
-        sb.append("Months,\"${data.selectedMonths.joinToString(", ") { formatYearMonthLabel(it) }}\"\n\n")
+        sb.append("Worker,${sanitizeCsvCell(data.worker.name)},Type,${data.worker.type}\n")
+        sb.append("Months,${sanitizeCsvCell(data.selectedMonths.joinToString(", ") { formatYearMonthLabel(it) })}\n\n")
         sb.append("Summary Metric,Value\n")
         sb.append("Present Days,${data.presentCount}\n")
         sb.append("Half Days,${data.halfDayCount}\n")
@@ -270,13 +283,13 @@ object ReportExporter {
         if (data.reportType == WorkerReportType.DETAILED) {
             sb.append("\nCategory,Date,Amount,Notes\n")
             data.absentLogs.forEach { log ->
-                sb.append("Absent,${log.date},0,\"${log.notes}\"\n")
+                sb.append("Absent,${log.date},0,${sanitizeCsvCell(log.notes)}\n")
             }
             data.halfDayLogs.forEach { log ->
-                sb.append("Half Day,${log.date},0,\"${log.notes}\"\n")
+                sb.append("Half Day,${log.date},0,${sanitizeCsvCell(log.notes)}\n")
             }
             data.paymentLogs.forEach { log ->
-                sb.append("Payment,${log.date},${log.advancePaid.toInt()},\"${log.notes}\"\n")
+                sb.append("Payment,${log.date},${log.advancePaid.toInt()},${sanitizeCsvCell(log.notes)}\n")
             }
         }
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -648,6 +649,257 @@ fun EditWorkerDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel", color = MutedInk)
+            }
+        }
+    )
+}
+
+@Composable
+fun MiniCalendarDateField(
+    value: String,
+    onDateSelected: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    var showPicker by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = {
+                Icon(
+                    Icons.Default.CalendarMonth,
+                    contentDescription = "Pick Date",
+                    tint = ForestPrimary
+                )
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp)
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable { showPicker = true }
+        )
+    }
+
+    if (showPicker) {
+        MiniCalendarDialog(
+            initialDate = value,
+            onDismiss = { showPicker = false },
+            onDateSelected = { picked ->
+                onDateSelected(picked)
+                showPicker = false
+            }
+        )
+    }
+}
+
+@Composable
+fun MiniCalendarDialog(
+    initialDate: String,
+    onDismiss: () -> Unit,
+    onDateSelected: (String) -> Unit
+) {
+    val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    val todayStr = remember { sdf.format(Date()) }
+    val yesterdayStr = remember {
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.DAY_OF_YEAR, -1)
+        sdf.format(cal.time)
+    }
+
+    val initialCal = remember(initialDate) {
+        Calendar.getInstance().apply {
+            val parsed = try {
+                if (initialDate.isNotBlank()) sdf.parse(initialDate.trim()) else null
+            } catch (_: Exception) {
+                null
+            }
+            if (parsed != null) time = parsed
+        }
+    }
+
+    var displayYear by remember { mutableIntStateOf(initialCal.get(Calendar.YEAR)) }
+    var displayMonth by remember { mutableIntStateOf(initialCal.get(Calendar.MONTH)) }
+
+    val daysInMonth = remember(displayYear, displayMonth) {
+        Calendar.getInstance().apply {
+            set(Calendar.YEAR, displayYear)
+            set(Calendar.MONTH, displayMonth)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+    val firstDayOffset = remember(displayYear, displayMonth) {
+        val dow = Calendar.getInstance().apply {
+            set(Calendar.YEAR, displayYear)
+            set(Calendar.MONTH, displayMonth)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }.get(Calendar.DAY_OF_WEEK)
+        dow - Calendar.SUNDAY
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        shape = RoundedCornerShape(20.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Select Date", fontWeight = FontWeight.Bold, color = SlateInk, fontSize = 18.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        onClick = { onDateSelected(todayStr) },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (initialDate == todayStr) ForestPrimary else ForestTint,
+                        border = BorderStroke(1.dp, ForestPrimary.copy(alpha = 0.35f)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "Today",
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            textAlign = TextAlign.Center,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            color = if (initialDate == todayStr) Color.White else ForestPrimary
+                        )
+                    }
+                    Surface(
+                        onClick = { onDateSelected(yesterdayStr) },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (initialDate == yesterdayStr) ForestPrimary else SubtleSurface,
+                        border = BorderStroke(1.dp, CardBorder),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "Yesterday",
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            textAlign = TextAlign.Center,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            color = if (initialDate == yesterdayStr) Color.White else SlateInk
+                        )
+                    }
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            if (displayMonth == 0) {
+                                displayMonth = 11
+                                displayYear -= 1
+                            } else {
+                                displayMonth -= 1
+                            }
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous Month", tint = SlateInk)
+                    }
+                    Text(
+                        text = "${MONTH_NAMES.getOrElse(displayMonth) { "" }} $displayYear",
+                        fontWeight = FontWeight.Bold,
+                        color = SlateInk,
+                        fontSize = 15.sp
+                    )
+                    IconButton(
+                        onClick = {
+                            if (displayMonth == 11) {
+                                displayMonth = 0
+                                displayYear += 1
+                            } else {
+                                displayMonth += 1
+                            }
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next Month", tint = SlateInk)
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    listOf("S", "M", "T", "W", "T", "F", "S").forEach { d ->
+                        Text(
+                            text = d,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MutedInk
+                        )
+                    }
+                }
+
+                val totalCells = firstDayOffset + daysInMonth
+                val rows = (totalCells + 6) / 7
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (r in 0 until rows) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            for (c in 0 until 7) {
+                                val cellIndex = r * 7 + c
+                                val dayNum = cellIndex - firstDayOffset + 1
+                                if (dayNum in 1..daysInMonth) {
+                                    val cellDate = String.format(
+                                        Locale.US,
+                                        "%04d-%02d-%02d",
+                                        displayYear,
+                                        displayMonth + 1,
+                                        dayNum
+                                    )
+                                    val isSelected = cellDate == initialDate
+                                    val isToday = cellDate == todayStr
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .padding(2.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    isSelected -> ForestPrimary
+                                                    isToday -> ForestTint
+                                                    else -> Color.Transparent
+                                                }
+                                            )
+                                            .clickable { onDateSelected(cellDate) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = dayNum.toString(),
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+                                            color = when {
+                                                isSelected -> Color.White
+                                                isToday -> ForestPrimary
+                                                else -> SlateInk
+                                            }
+                                        )
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = MutedInk)
             }
         }
     )

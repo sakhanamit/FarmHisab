@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,8 +39,14 @@ import com.farm.hisab.ui.theme.*
 import java.io.File
 
 @Composable
-fun FarmHisabScreen(viewModel: FarmViewModel) {
-    val transactions by viewModel.activeTransactions.collectAsState()
+fun FarmHisabScreen(
+    viewModel: FarmViewModel,
+    onOpenReports: () -> Unit = {}
+) {
+    val allActive by viewModel.unfilteredActiveTransactions.collectAsState()
+    val transactions = remember(allActive) {
+        allActive.filter { it.farmId == null && it.cropSeasonId == null }
+    }
     val farms by viewModel.farms.collectAsState()
     val selectedFarmId by viewModel.selectedFarmFilterId.collectAsState()
     val crops by viewModel.activeCropSeasons.collectAsState()
@@ -49,11 +56,21 @@ fun FarmHisabScreen(viewModel: FarmViewModel) {
     val context = LocalContext.current
 
     var showAddTxDialog by remember { mutableStateOf(false) }
+    var initialTxType by remember { mutableStateOf("EXPENSE") }
+    var typeFilter by remember { mutableStateOf("ALL") } // ALL, INCOME, EXPENSE
     var showAddFarmDialog by remember { mutableStateOf(false) }
+    var deletingTx by remember { mutableStateOf<FarmTransaction?>(null) }
 
     val totalIncome = remember(transactions) { transactions.filter { it.type == "INCOME" }.sumOf { it.totalAmount } }
     val totalExpense = remember(transactions) { transactions.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount } }
     val pendingCount = remember(transactions) { transactions.count { it.paymentStatus != "PAID" } }
+    val filteredTransactions = remember(transactions, typeFilter) {
+        when (typeFilter) {
+            "INCOME" -> transactions.filter { it.type == "INCOME" }
+            "EXPENSE" -> transactions.filter { it.type == "EXPENSE" }
+            else -> transactions
+        }
+    }
 
     fun openAttachment(path: String) {
         try {
@@ -82,85 +99,106 @@ fun FarmHisabScreen(viewModel: FarmViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 88.dp)
         ) {
-            // Farm / Khet Selector Bar
+            // Daily Book Header Banner (strictly non-plot overheads)
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        FilterChip(
-                            selected = selectedFarmId == null,
-                            onClick = { viewModel.setFarmFilter(null) },
-                            label = { Text("All Farms") }
-                        )
-                    }
-                    items(farms, key = { it.id }) { farm ->
-                        FilterChip(
-                            selected = selectedFarmId == farm.id,
-                            onClick = { viewModel.setFarmFilter(farm.id) },
-                            label = { Text(farm.name) }
-                        )
-                    }
-                    item {
-                        AssistChip(
-                            onClick = { showAddFarmDialog = true },
-                            label = { Text("+ Farm/Khet") }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = SubtleSurface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Daily Book • General Overheads", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SlateInk)
+                        Text(
+                            "Tracks tractor servicing, diesel/fuel, equipment repairs & general farm overheads. Plot expenses & crop sales live inside Farms.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MutedInk
                         )
                     }
                 }
             }
 
-            // Summary Card
+            // Mint-green Profit Summary Bar (matching Image 7)
             item {
-                LedgerCard {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = ForestTint,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, ForestPrimary.copy(alpha = 0.2f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val net = totalIncome - totalExpense
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
-                                Text(strings.netProfit, style = MaterialTheme.typography.labelMedium, color = MutedInk)
-                                val net = totalIncome - totalExpense
+                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
                                     text = "₹${net.toInt()}",
-                                    style = MaterialTheme.typography.headlineLarge,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = if (net >= 0) ForestPrimary else AbsentRed
                                 )
+                                Text("PROFIT", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedInk, modifier = Modifier.padding(bottom = 2.dp))
                             }
-                            if (pendingCount > 0) {
-                                Surface(shape = RoundedCornerShape(12.dp), color = AmberTint) {
-                                    Text(
-                                        text = "$pendingCount Pending",
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TemporaryOrange,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                            Surface(
+                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onOpenReports() },
+                                shape = RoundedCornerShape(50),
+                                color = CardSurface
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Default.Assessment, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(15.dp))
+                                    Text("Reports >", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ForestPrimary)
                                 }
                             }
                         }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = PresentTint) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Text(strings.income, style = MaterialTheme.typography.labelSmall, color = PresentGreen)
-                                    Text("₹${totalIncome.toInt()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = ForestPrimary)
-                                }
-                            }
-                            Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = AbsentTint) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Text(strings.expense, style = MaterialTheme.typography.labelSmall, color = AbsentRed)
-                                    Text("₹${totalExpense.toInt()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AbsentRed)
-                                }
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text("↓ Income ₹${totalIncome.toInt()}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PresentGreen)
+                            Text("↑ Expense ₹${totalExpense.toInt()}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = AbsentRed)
+                            if (pendingCount > 0) {
+                                Text("• $pendingCount Pending", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TemporaryOrange)
                             }
                         }
                     }
                 }
             }
 
-            if (transactions.isEmpty()) {
+            // Segmented All / Income / Expense Pill (matching Image 7)
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SubtleSurface)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("ALL" to "All", "INCOME" to "Income", "EXPENSE" to "Expense").forEach { (key, label) ->
+                        val active = typeFilter == key
+                        Surface(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).clickable { typeFilter = key },
+                            color = if (active) CardSurface else Color.Transparent,
+                            shape = RoundedCornerShape(9.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                textAlign = TextAlign.Center,
+                                fontSize = 13.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) SlateInk else MutedInk
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (filteredTransactions.isEmpty()) {
                 item {
                     LedgerCard {
                         Column(
@@ -168,13 +206,19 @@ fun FarmHisabScreen(viewModel: FarmViewModel) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("No farm entries yet", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            Text("Tap + ${strings.addEntry} to record crop income or farm expenses.", color = MutedInk, textAlign = TextAlign.Center)
+                            Box(
+                                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(ForestTint),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(24.dp))
+                            }
+                            Text("No entries yet", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = SlateInk)
+                            Text("Add a sale or an expense and it will appear here, grouped by the day it happened.", color = MutedInk, textAlign = TextAlign.Center)
                         }
                     }
                 }
             } else {
-                items(transactions, key = { it.id }) { tx ->
+                items(filteredTransactions, key = { it.id }) { tx ->
                     val cropName = crops.find { it.id == tx.cropSeasonId }?.cropName
                     val partyName = parties.find { it.id == tx.partyId }?.name
                     val farmName = farms.find { it.id == tx.farmId }?.name
@@ -250,7 +294,7 @@ fun FarmHisabScreen(viewModel: FarmViewModel) {
                                             Text("Mark Paid", color = ForestPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
-                                    IconButton(onClick = { viewModel.deleteTransaction(tx) }, modifier = Modifier.size(32.dp)) {
+                                    IconButton(onClick = { deletingTx = tx }, modifier = Modifier.size(32.dp)) {
                                         Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MutedInk, modifier = Modifier.size(16.dp))
                                     }
                                 }
@@ -261,21 +305,42 @@ fun FarmHisabScreen(viewModel: FarmViewModel) {
             }
         }
 
-        ExtendedFloatingActionButton(
-            onClick = { showAddTxDialog = true },
-            icon = { Icon(Icons.Default.Add, contentDescription = null) },
-            text = { Text(strings.addEntry, fontWeight = FontWeight.SemiBold) },
-            containerColor = ForestPrimary,
-            contentColor = Color.White,
-            shape = RoundedCornerShape(16.dp),
+        // Dual bottom + Income & + Expense buttons (matching Image 7)
+        Row(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-        )
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = {
+                    initialTxType = "INCOME"
+                    showAddTxDialog = true
+                },
+                modifier = Modifier.weight(1f).height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary)
+            ) {
+                Text("+ ${strings.income}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+            Button(
+                onClick = {
+                    initialTxType = "EXPENSE"
+                    showAddTxDialog = true
+                },
+                modifier = Modifier.weight(1f).height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AbsentRed)
+            ) {
+                Text("+ ${strings.expense}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+        }
     }
 
     if (showAddTxDialog) {
         AddFarmTransactionDialog(
+            initialType = initialTxType,
             todayDate = viewModel.todayDateString,
             farms = farms,
             crops = crops,
@@ -283,8 +348,8 @@ fun FarmHisabScreen(viewModel: FarmViewModel) {
             categories = categories,
             onAddCustomCategory = { viewModel.addCustomCategory(it) },
             onDismiss = { showAddTxDialog = false },
-            onSave = { tx ->
-                viewModel.saveTransaction(tx)
+            onSave = { tx, newAccountName ->
+                viewModel.saveTransactionWithAutoAccount(tx, newAccountName)
                 showAddTxDialog = false
             }
         )
@@ -299,10 +364,30 @@ fun FarmHisabScreen(viewModel: FarmViewModel) {
             }
         )
     }
+
+    if (deletingTx != null) {
+        AlertDialog(
+            onDismissRequest = { deletingTx = null },
+            containerColor = CardSurface,
+            title = { Text("Delete Daily Book Entry?", fontWeight = FontWeight.Bold, color = AbsentRed) },
+            text = { Text("Delete ${deletingTx!!.category} (₹${deletingTx!!.totalAmount.toInt()}) permanently?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteTransaction(deletingTx!!)
+                        deletingTx = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AbsentRed)
+                ) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deletingTx = null }) { Text("Cancel") } }
+        )
+    }
 }
 
 @Composable
 fun AddFarmTransactionDialog(
+    initialType: String = "EXPENSE",
     todayDate: String,
     farms: List<FarmPlot>,
     crops: List<CropSeason>,
@@ -310,11 +395,11 @@ fun AddFarmTransactionDialog(
     categories: List<ExpenseCategory>,
     onAddCustomCategory: (String) -> Unit,
     onDismiss: () -> Unit,
-    onSave: (FarmTransaction) -> Unit
+    onSave: (FarmTransaction, String?) -> Unit
 ) {
     val context = LocalContext.current
-    var type by remember { mutableStateOf("EXPENSE") }
-    var category by remember { mutableStateOf(categories.firstOrNull()?.name ?: "Seed") }
+    var type by remember { mutableStateOf(initialType) }
+    var category by remember { mutableStateOf(if (initialType == "INCOME") "Crop Sale" else "Tractor Servicing") }
     var customCatText by remember { mutableStateOf("") }
     var showCustomCat by remember { mutableStateOf(false) }
 
@@ -324,10 +409,11 @@ fun AddFarmTransactionDialog(
     var paymentStatus by remember { mutableStateOf("PAID") }
     var paidText by remember { mutableStateOf("") }
     var dueDate by remember { mutableStateOf("") }
+    var entryDate by remember { mutableStateOf(todayDate) }
     var notes by remember { mutableStateOf("") }
-    var selectedFarmId by remember { mutableStateOf<Int?>(farms.firstOrNull()?.id) }
-    var selectedCropId by remember { mutableStateOf<Int?>(crops.firstOrNull()?.id) }
     var selectedPartyId by remember { mutableStateOf<Int?>(null) }
+    var newAccountName by remember { mutableStateOf("") }
+    var createSeparateAccount by remember { mutableStateOf(true) }
     var attachmentPath by remember { mutableStateOf("") }
 
     val attachmentPicker = rememberLauncherForActivityResult(
@@ -469,20 +555,64 @@ fun AddFarmTransactionDialog(
                     )
                 }
 
-                if (crops.isNotEmpty()) {
-                    Text("Crop / Season:", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                com.farm.hisab.ui.components.MiniCalendarDateField(
+                    value = entryDate,
+                    onDateSelected = { entryDate = it },
+                    label = "Entry Date"
+                )
+
+                if (parties.isNotEmpty()) {
+                    Text("Existing Shopkeeper / Party Account:", style = MaterialTheme.typography.labelSmall, color = MutedInk)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(crops) { c ->
-                            FilterChip(selected = selectedCropId == c.id, onClick = { selectedCropId = if (selectedCropId == c.id) null else c.id }, label = { Text(c.cropName) })
+                        item {
+                            FilterChip(
+                                selected = selectedPartyId == null,
+                                onClick = { selectedPartyId = null },
+                                label = { Text("None / New") }
+                            )
+                        }
+                        items(parties) { p ->
+                            FilterChip(
+                                selected = selectedPartyId == p.id,
+                                onClick = {
+                                    selectedPartyId = if (selectedPartyId == p.id) null else p.id
+                                    if (selectedPartyId != null) newAccountName = ""
+                                },
+                                label = { Text(p.name) }
+                            )
                         }
                     }
                 }
 
-                if (parties.isNotEmpty()) {
-                    Text("Party / Vyapari:", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(parties) { p ->
-                            FilterChip(selected = selectedPartyId == p.id, onClick = { selectedPartyId = if (selectedPartyId == p.id) null else p.id }, label = { Text(p.name) })
+                if (selectedPartyId == null) {
+                    OutlinedTextField(
+                        value = newAccountName,
+                        onValueChange = { newAccountName = it },
+                        label = { Text("Shopkeeper / Credit Account Name (optional)") },
+                        placeholder = { Text("e.g. Sharma Agro / Fuel Pump") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (newAccountName.isNotBlank() || paymentStatus != "PAID") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SubtleSurface)
+                                .clickable { createSeparateAccount = !createSeparateAccount }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Checkbox(
+                                checked = createSeparateAccount,
+                                onCheckedChange = { createSeparateAccount = it }
+                            )
+                            Text(
+                                text = "Create separate account in Parties for accounting",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SlateInk
+                            )
                         }
                     }
                 }
@@ -510,12 +640,15 @@ fun AddFarmTransactionDialog(
                             "PART_PAID" -> (paidText.toDoubleOrNull() ?: 0.0).coerceAtMost(total)
                             else -> 0.0
                         }
+                        val accountToCreate = if (selectedPartyId == null && createSeparateAccount && newAccountName.isNotBlank()) {
+                            newAccountName.trim()
+                        } else null
                         onSave(
                             FarmTransaction(
-                                date = todayDate,
+                                date = entryDate.trim(),
                                 type = type,
-                                farmId = selectedFarmId,
-                                cropSeasonId = selectedCropId,
+                                farmId = null,
+                                cropSeasonId = null,
                                 partyId = selectedPartyId,
                                 category = category,
                                 quantity = qtyText.toDoubleOrNull(),
@@ -526,7 +659,8 @@ fun AddFarmTransactionDialog(
                                 dueDate = dueDate.trim(),
                                 notes = notes.trim(),
                                 attachmentPath = attachmentPath
-                            )
+                            ),
+                            accountToCreate
                         )
                     }
                 },

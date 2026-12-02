@@ -1,6 +1,5 @@
 package com.farm.hisab.ui.screens
 
-import android.app.DatePickerDialog
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,23 +72,10 @@ fun TodayScreen(
         }
     }
 
+    var showMiniCalendar by remember { mutableStateOf(false) }
+
     fun openCalendarPicker() {
-        try {
-            val date = dateFormatter.parse(selectedDate) ?: Date()
-            val cal = Calendar.getInstance().apply { time = date }
-            DatePickerDialog(
-                context,
-                { _, y, m, d ->
-                    val picked = Calendar.getInstance().apply { set(y, m, d) }
-                    viewModel.setSelectedDate(dateFormatter.format(picked.time))
-                },
-                cal.get(Calendar.YEAR),
-                cal.get(Calendar.MONTH),
-                cal.get(Calendar.DAY_OF_MONTH)
-            ).show()
-        } catch (_: Exception) {
-            Toast.makeText(context, "Unable to open calendar", Toast.LENGTH_SHORT).show()
-        }
+        showMiniCalendar = true
     }
 
     val filteredWorkers = remember(workers, filterType, searchQuery) {
@@ -97,6 +83,7 @@ fun TodayScreen(
             val matchesType = when (filterType) {
                 "PERMANENT" -> worker.type == "PERMANENT" || worker.type == "REGULAR"
                 "TEMPORARY" -> worker.type == "TEMPORARY"
+                "DRIVER" -> worker.type == "DRIVER"
                 else -> true
             }
             val matchesSearch = worker.name.contains(searchQuery, ignoreCase = true) ||
@@ -228,7 +215,7 @@ fun TodayScreen(
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    listOf("ALL" to "All Crew", "PERMANENT" to "Permanent", "TEMPORARY" to "Daily Wage").forEach { (key, label) ->
+                    listOf("ALL" to "All", "PERMANENT" to "Staff", "TEMPORARY" to "Daily", "DRIVER" to "Drivers").forEach { (key, label) ->
                         val active = filterType == key
                         Surface(
                             modifier = Modifier
@@ -350,6 +337,17 @@ fun TodayScreen(
                     otHours = log?.overtimeHours ?: 0.0
                 )
                 advanceDialogTarget = null
+            }
+        )
+    }
+
+    if (showMiniCalendar) {
+        MiniCalendarDialog(
+            initialDate = selectedDate,
+            onDismiss = { showMiniCalendar = false },
+            onDateSelected = { picked ->
+                viewModel.setSelectedDate(picked)
+                showMiniCalendar = false
             }
         )
     }

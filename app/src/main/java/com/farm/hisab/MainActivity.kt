@@ -8,21 +8,39 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -47,11 +65,19 @@ import java.net.URL
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppHealthMonitor.installCrashRecorder(this)
         enableEdgeToEdge()
         ReminderScheduler.scheduleDaily(this)
         setContent {
-            FarmHisabTheme {
-                FarmHisabApp()
+            var themeMode by remember { mutableStateOf(FarmBookPrefs.getThemeMode(this)) }
+            FarmHisabTheme(themeMode = themeMode) {
+                FarmHisabApp(
+                    themeMode = themeMode,
+                    onThemeModeChange = { mode ->
+                        themeMode = mode
+                        FarmBookPrefs.setThemeMode(this, mode)
+                    }
+                )
             }
         }
     }
@@ -59,17 +85,28 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FarmHisabApp(viewModel: FarmViewModel = viewModel()) {
+fun FarmHisabApp(
+    viewModel: FarmViewModel = viewModel(),
+    themeMode: String = "LIGHT",
+    onThemeModeChange: (String) -> Unit = {}
+) {
     val selectedTab by viewModel.currentTab.collectAsState()
     val selectedWorker by viewModel.selectedWorker.collectAsState()
     val context = LocalContext.current
 
     var currentLanguage by remember { mutableStateOf(LanguagePrefs.getLanguage(context)) }
     val strings = remember(currentLanguage) { stringsFor(currentLanguage) }
+    var contractFarmingEnabled by remember { mutableStateOf(FarmBookPrefs.isContractFarmingEnabled(context)) }
+    var books by remember { mutableStateOf(FarmBookPrefs.getBooks(context)) }
+    var activeBook by remember { mutableStateOf(FarmBookPrefs.getActiveBook(context)) }
+    var ownerName by remember { mutableStateOf(FarmBookPrefs.getOwnerName(context)) }
+    val detectedBackups = remember { BackupManager.detectAvailableBackups(context) }
+    val appScope = rememberCoroutineScope()
 
-    var currentScreen by remember { mutableStateOf("WELCOME") }
+    var currentScreen by remember { mutableStateOf("SPLASH") }
+    var showSettingsCard by remember { mutableStateOf(false) }
+    var selectedFarmLedgerId by remember { mutableStateOf<Int?>(null) }
     var showAddWorkerDialog by remember { mutableStateOf(false) }
-    var showOverflowMenu by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -81,6 +118,17 @@ fun FarmHisabApp(viewModel: FarmViewModel = viewModel()) {
         if (granted) ReminderScheduler.scheduleDaily(context)
     }
 
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        FarmBookPrefs.setLocationAdvisoriesEnabled(context, granted)
+        Toast.makeText(
+            context,
+            if (granted) "Location enabled for local weather advisories" else "Location permission denied",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
     fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val status = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
@@ -90,15 +138,150 @@ fun FarmHisabApp(viewModel: FarmViewModel = viewModel()) {
         }
     }
 
+    fun requestLocationPermissionIfNeeded() {
+        val status = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (status != PackageManager.PERMISSION_GRANTED) {
+            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        } else {
+            FarmBookPrefs.setLocationAdvisoriesEnabled(context, true)
+            Toast.makeText(context, "Location advisories active", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     CompositionLocalProvider(LocalAppStrings provides strings) {
-        when (currentScreen) {
-            "WELCOME" -> {
-                WelcomeScreen(
-                    onContinue = {
-                        requestNotificationPermissionIfNeeded()
-                        currentScreen = "MAIN"
+        Box(modifier = Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = currentScreen,
+                transitionSpec = {
+                    if (initialState == "SPLASH" || targetState == "SPLASH") {
+                        fadeIn(tween(320)) togetherWith fadeOut(tween(240))
+                    } else if (targetState == "MAIN") {
+                        (slideInHorizontally(tween(260)) { -it / 4 } + fadeIn(tween(260))) togetherWith
+                            (slideOutHorizontally(tween(260)) { it / 4 } + fadeOut(tween(200)))
+                    } else {
+                        (slideInHorizontally(tween(280)) { it / 4 } + fadeIn(tween(280))) togetherWith
+                            (slideOutHorizontally(tween(280)) { -it / 4 } + fadeOut(tween(200)))
+                    }
+                },
+                label = "screenTransition"
+            ) { screen ->
+                when (screen) {
+            "SPLASH" -> {
+                AnimatedSplashScreen(
+                    onFinished = {
+                        currentScreen = if (FarmBookPrefs.hasCompletedOnboarding(context)) "MAIN" else "WELCOME"
                     }
                 )
+            }
+            "WELCOME" -> {
+                WelcomeScreen(
+                    currentLanguage = currentLanguage,
+                    onLanguageSelected = { lang ->
+                        currentLanguage = lang
+                        LanguagePrefs.setLanguage(context, lang)
+                    },
+                    initialOwnerName = ownerName,
+                    initialFarmGroupName = FarmBookPrefs.getFarmGroupName(context),
+                    themeMode = themeMode,
+                    onThemeModeChange = onThemeModeChange,
+                    contractFarmingEnabled = contractFarmingEnabled,
+                    onContractFarmingToggle = { enabled ->
+                        contractFarmingEnabled = enabled
+                        FarmBookPrefs.setContractFarmingEnabled(context, enabled)
+                    },
+                    initialBookName = activeBook,
+                    detectedBackups = detectedBackups,
+                    onRestoreDetectedBackup = { detected ->
+                        appScope.launch(Dispatchers.IO) {
+                            val ok = BackupManager.restoreFromFile(context, detected.file)
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(
+                                    context,
+                                    if (ok) "Restored ${detected.name}!" else "Could not restore backup file",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                if (ok) {
+                                    FarmBookPrefs.setOnboardingCompleted(context, true)
+                                    currentScreen = "MAIN"
+                                }
+                            }
+                        }
+                    },
+                    onRequestNotificationPermission = { requestNotificationPermissionIfNeeded() },
+                    onRequestLocationPermission = { requestLocationPermissionIfNeeded() },
+                    onCreateInitialFarm = { farm -> viewModel.saveFarm(farm) },
+                    onStartNewBook = { bookName, enteredOwner ->
+                        FarmBookPrefs.setActiveBook(context, bookName)
+                        FarmBookPrefs.setFarmGroupName(context, bookName)
+                        FarmBookPrefs.setOwnerName(context, enteredOwner)
+                        FarmBookPrefs.setOnboardingCompleted(context, true)
+                        ownerName = FarmBookPrefs.getOwnerName(context)
+                        books = FarmBookPrefs.getBooks(context)
+                        activeBook = FarmBookPrefs.getActiveBook(context)
+                        requestNotificationPermissionIfNeeded()
+                        currentScreen = "MAIN"
+                    },
+                    onRestoreCloudSync = {
+                        FarmBookPrefs.setOnboardingCompleted(context, true)
+                        currentScreen = "MAIN"
+                        showBackupDialog = true
+                    }
+                )
+            }
+            "FARMS" -> {
+                FarmsScreen(
+                    viewModel = viewModel,
+                    initialFarmId = selectedFarmLedgerId,
+                    onBack = { currentScreen = "MAIN" }
+                )
+            }
+            "LABOUR" -> {
+                BackHandler { currentScreen = "MAIN" }
+                Scaffold(
+                    containerColor = CanvasBg,
+                    topBar = {
+                        TopAppBar(
+                            title = { Text(strings.navLabour, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary) },
+                            navigationIcon = {
+                                IconButton(onClick = { currentScreen = "MAIN" }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(containerColor = CardSurface)
+                        )
+                    }
+                ) { pad ->
+                    Box(modifier = Modifier.fillMaxSize().padding(pad)) {
+                        LabourHubScreen(
+                            viewModel = viewModel,
+                            onSelectWorker = { worker ->
+                                viewModel.selectWorker(worker.id)
+                                currentScreen = "WORKER_REGISTER"
+                            }
+                        )
+                    }
+                }
+            }
+            "REPORTS" -> {
+                BackHandler { currentScreen = "MAIN" }
+                Scaffold(
+                    containerColor = CanvasBg,
+                    topBar = {
+                        TopAppBar(
+                            title = { Text(strings.navReports, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary) },
+                            navigationIcon = {
+                                IconButton(onClick = { currentScreen = "MAIN" }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(containerColor = CardSurface)
+                        )
+                    }
+                ) { pad ->
+                    Box(modifier = Modifier.fillMaxSize().padding(pad)) {
+                        ReportsScreen(viewModel = viewModel)
+                    }
+                }
             }
             "CROPS" -> {
                 CropsScreen(viewModel = viewModel, onBack = { currentScreen = "MAIN" })
@@ -132,152 +315,79 @@ fun FarmHisabApp(viewModel: FarmViewModel = viewModel()) {
                 }
             }
             else -> {
+                var lastBackPressMs by remember { mutableLongStateOf(0L) }
+                BackHandler(enabled = !showSettingsCard) {
+                    if (selectedTab != 0) {
+                        viewModel.setCurrentTab(0)
+                    } else {
+                        val now = System.currentTimeMillis()
+                        if (now - lastBackPressMs < 2000L) {
+                            (context as? android.app.Activity)?.finish()
+                        } else {
+                            lastBackPressMs = now
+                            Toast.makeText(context, "Press back again to exit", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
                 Scaffold(
                     containerColor = CanvasBg,
-                    topBar = {
-                        Column {
-                            TopAppBar(
-                                title = {
-                                    Text(
-                                        text = strings.appName,
-                                        fontFamily = FontFamily.Serif,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 23.sp,
-                                        letterSpacing = (-0.5).sp,
-                                        color = ForestPrimary
-                                    )
-                                },
-                                actions = {
-                                    FilledTonalButton(
-                                        onClick = { showAddWorkerDialog = true },
-                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = ForestTint,
-                                            contentColor = ForestPrimary
-                                        ),
-                                        shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                    ) {
-                                        Icon(Icons.Default.PersonAdd, contentDescription = "Add Worker", modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Add", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    }
-
-                                    Box {
-                                        IconButton(onClick = { showOverflowMenu = true }) {
-                                            Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = SlateInk)
-                                        }
-                                        DropdownMenu(
-                                            expanded = showOverflowMenu,
-                                            onDismissRequest = { showOverflowMenu = false }
-                                        ) {
-                                            DropdownMenuItem(
-                                                text = { Text("${strings.language}: ${currentLanguage.nativeName}") },
-                                                leadingIcon = { Icon(Icons.Default.Translate, contentDescription = null, tint = ForestPrimary) },
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    showLanguageDialog = true
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(strings.backupDrive) },
-                                                leadingIcon = { Icon(Icons.Default.CloudUpload, contentDescription = null, tint = ForestPrimary) },
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    showBackupDialog = true
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Check for App Update") },
-                                                leadingIcon = { Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = ForestPrimary) },
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    showUpdateDialog = true
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(if (reminderEnabled) "Daily Reminder: ON (7 PM)" else "Daily Reminder: OFF") },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        if (reminderEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
-                                                        contentDescription = null,
-                                                        tint = if (reminderEnabled) HarvestAmber else MutedInk
-                                                    )
-                                                },
-                                                onClick = {
-                                                    val next = !reminderEnabled
-                                                    reminderEnabled = next
-                                                    ReminderScheduler.setEnabled(context, next)
-                                                    if (next) requestNotificationPermissionIfNeeded()
-                                                    Toast.makeText(
-                                                        context,
-                                                        if (next) "Daily 7:00 PM reminder enabled" else "Daily reminder disabled",
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
-                                                    showOverflowMenu = false
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Welcome & Guide") },
-                                                leadingIcon = { Icon(Icons.Default.Favorite, contentDescription = null, tint = HarvestAmber) },
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    currentScreen = "WELCOME"
-                                                }
-                                            )
-                                        }
-                                    }
-                                },
-                                colors = TopAppBarDefaults.topAppBarColors(containerColor = CardSurface)
-                            )
-                            HorizontalDivider(color = CardBorder, thickness = 1.dp)
-                        }
-                    },
+                    topBar = {},
                     bottomBar = {
-                        Column {
-                            HorizontalDivider(color = CardBorder, thickness = 1.dp)
-                            NavigationBar(containerColor = CardSurface, tonalElevation = 0.dp) {
-                                val itemColors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = ForestPrimary,
-                                    selectedTextColor = ForestPrimary,
-                                    indicatorColor = ForestTint,
-                                    unselectedIconColor = MutedInk,
-                                    unselectedTextColor = MutedInk
-                                )
-                                NavigationBarItem(
-                                    selected = selectedTab == 0,
-                                    onClick = { viewModel.setCurrentTab(0) },
-                                    icon = { Icon(Icons.Default.Home, contentDescription = strings.navHome) },
-                                    label = { Text(strings.navHome, maxLines = 1) },
-                                    colors = itemColors
-                                )
-                                NavigationBarItem(
-                                    selected = selectedTab == 1,
-                                    onClick = { viewModel.setCurrentTab(1) },
-                                    icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = strings.navFarmHisab) },
-                                    label = { Text(strings.navFarmHisab, maxLines = 1) },
-                                    colors = itemColors
-                                )
-                                NavigationBarItem(
-                                    selected = selectedTab == 2,
-                                    onClick = { viewModel.setCurrentTab(2) },
-                                    icon = { Icon(Icons.Default.Groups, contentDescription = strings.navLabour) },
-                                    label = { Text(strings.navLabour, maxLines = 1) },
-                                    colors = itemColors
-                                )
-                                NavigationBarItem(
-                                    selected = selectedTab == 3,
-                                    onClick = { viewModel.setCurrentTab(3) },
-                                    icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = strings.navKhata) },
-                                    label = { Text(strings.navKhata, maxLines = 1) },
-                                    colors = itemColors
-                                )
-                                NavigationBarItem(
-                                    selected = selectedTab == 4,
-                                    onClick = { viewModel.setCurrentTab(4) },
-                                    icon = { Icon(Icons.Default.Assessment, contentDescription = strings.navReports) },
-                                    label = { Text(strings.navReports, maxLines = 1) },
-                                    colors = itemColors
-                                )
+                        Surface(
+                            color = CardSurface.copy(alpha = 0.98f),
+                            shadowElevation = 0.dp
+                        ) {
+                            Column(modifier = Modifier.navigationBarsPadding()) {
+                                HorizontalDivider(color = CardBorder, thickness = 0.5.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(60.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val tabs = listOf(
+                                        Triple(0, Icons.Rounded.Home, strings.navHome),
+                                        Triple(1, Icons.AutoMirrored.Rounded.ReceiptLong, "Ledger"),
+                                        Triple(2, Icons.Rounded.Landscape, "Farms"),
+                                        Triple(3, Icons.Rounded.Groups, "Crew")
+                                    )
+                                    tabs.forEach { (index, icon, label) ->
+                                        val isSelected = selectedTab == index
+                                        val tint = if (isSelected) ForestPrimary else MutedInk
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .clickable { viewModel.setCurrentTab(index) },
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(if (isSelected) ForestTint else Color.Transparent)
+                                                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = label,
+                                                    tint = tint,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = label,
+                                                color = tint,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -286,33 +396,168 @@ fun FarmHisabApp(viewModel: FarmViewModel = viewModel()) {
                         modifier = Modifier
                             .fillMaxSize()
                             .background(CanvasBg)
-                            .padding(innerPadding)
+                            .padding(bottom = innerPadding.calculateBottomPadding())
                     ) {
-                        val openWorker: (Worker) -> Unit = { worker ->
-                            viewModel.selectWorker(worker.id)
-                            currentScreen = "WORKER_REGISTER"
-                        }
-                        Crossfade(
+                        AnimatedContent(
                             targetState = selectedTab,
-                            animationSpec = tween(durationMillis = 180),
+                            transitionSpec = {
+                                val forward = targetState > initialState
+                                (slideInHorizontally(tween(240)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(220))) togetherWith
+                                    (slideOutHorizontally(tween(200)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(180)))
+                            },
                             label = "tabTransition"
                         ) { tab ->
                             when (tab) {
                                 0 -> LandingScreen(
                                     viewModel = viewModel,
+                                    activeBook = activeBook,
+                                    books = books,
+                                    onSelectBook = { bookName ->
+                                        FarmBookPrefs.setActiveBook(context, bookName)
+                                        books = FarmBookPrefs.getBooks(context)
+                                        activeBook = FarmBookPrefs.getActiveBook(context)
+                                    },
+                                    ownerName = ownerName,
+                                    contractFarmingEnabled = contractFarmingEnabled,
                                     onNavigateTab = { viewModel.setCurrentTab(it) },
-                                    onOpenCrops = { currentScreen = "CROPS" },
+                                    onOpenFarms = {
+                                        selectedFarmLedgerId = null
+                                        viewModel.setCurrentTab(2)
+                                    },
+                                    onOpenFarmLedger = { farmId ->
+                                        selectedFarmLedgerId = farmId
+                                        currentScreen = "FARMS"
+                                    },
+                                    onOpenLabour = { viewModel.setCurrentTab(3) },
+                                    onOpenReports = { currentScreen = "REPORTS" },
                                     onOpenContracts = { currentScreen = "CONTRACTS" },
                                     onOpenBackup = { showBackupDialog = true },
-                                    onAddWorker = { showAddWorkerDialog = true },
-                                    onSelectWorker = openWorker
+                                    onOpenHelp = { currentScreen = "WELCOME" },
+                                    onOpenSettings = { showSettingsCard = true }
                                 )
-                                1 -> FarmHisabScreen(viewModel = viewModel)
-                                2 -> LabourHubScreen(viewModel = viewModel, onSelectWorker = openWorker)
-                                3 -> KhataScreen(viewModel = viewModel, onOpenContracts = { currentScreen = "CONTRACTS" })
-                                4 -> ReportsScreen(viewModel = viewModel)
+                                1 -> LedgerHubScreen(
+                                    viewModel = viewModel,
+                                    contractFarmingEnabled = contractFarmingEnabled,
+                                    onOpenContracts = { currentScreen = "CONTRACTS" },
+                                    onOpenReportsFull = { currentScreen = "REPORTS" },
+                                    onOpenSettings = { showSettingsCard = true }
+                                )
+                                2 -> FarmsAndCropsHubScreen(
+                                    viewModel = viewModel,
+                                    initialFarmId = selectedFarmLedgerId,
+                                    onOpenSettings = { showSettingsCard = true }
+                                )
+                                else -> Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                                    LabourHubScreen(
+                                        viewModel = viewModel,
+                                        onSelectWorker = { worker ->
+                                            viewModel.selectWorker(worker.id)
+                                            currentScreen = "WORKER_REGISTER"
+                                        },
+                                        onOpenSettings = { showSettingsCard = true }
+                                    )
+                                }
                             }
                         }
+                    }
+                }
+            }
+                }
+            }
+
+            // Card-style Settings modal overlay (slides up like a card)
+            AnimatedVisibility(
+                visible = showSettingsCard,
+                enter = fadeIn(tween(220)),
+                exit = fadeOut(tween(200))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .clickable { showSettingsCard = false }
+                )
+            }
+            AnimatedVisibility(
+                visible = showSettingsCard,
+                enter = slideInVertically(tween(300)) { it } + fadeIn(tween(240)),
+                exit = slideOutVertically(tween(240)) { it } + fadeOut(tween(180)),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                BackHandler { showSettingsCard = false }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.90f)
+                        .padding(top = 12.dp),
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    color = CanvasBg,
+                    shadowElevation = 16.dp
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(40.dp)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(CardBorder)
+                            )
+                        }
+                        MoreScreen(
+                            currentLanguage = currentLanguage,
+                            themeMode = themeMode,
+                            contractFarmingEnabled = contractFarmingEnabled,
+                            reminderEnabled = reminderEnabled,
+                            onBack = { showSettingsCard = false },
+                            onCycleTheme = {
+                                val next = when (themeMode) {
+                                    "LIGHT" -> "DARK"
+                                    "DARK" -> "SYSTEM"
+                                    else -> "LIGHT"
+                                }
+                                onThemeModeChange(next)
+                            },
+                            onToggleContractFarming = { enabled ->
+                                contractFarmingEnabled = enabled
+                                FarmBookPrefs.setContractFarmingEnabled(context, enabled)
+                            },
+                            onOpenFarms = {
+                                showSettingsCard = false
+                                selectedFarmLedgerId = null
+                                currentScreen = "FARMS"
+                            },
+                            onOpenLabour = {
+                                showSettingsCard = false
+                                currentScreen = "LABOUR"
+                            },
+                            onOpenReports = {
+                                showSettingsCard = false
+                                currentScreen = "REPORTS"
+                            },
+                            onOpenContracts = {
+                                showSettingsCard = false
+                                currentScreen = "CONTRACTS"
+                            },
+                            onOpenBackup = { showBackupDialog = true },
+                            onOpenLanguage = { showLanguageDialog = true },
+                            onToggleReminder = {
+                                val next = !reminderEnabled
+                                reminderEnabled = next
+                                ReminderScheduler.setEnabled(context, next)
+                                if (next) requestNotificationPermissionIfNeeded()
+                            },
+                            onCheckUpdate = { showUpdateDialog = true },
+                            onOpenWelcome = {
+                                showSettingsCard = false
+                                currentScreen = "WELCOME"
+                            }
+                        )
                     }
                 }
             }
@@ -380,6 +625,92 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var schedule by remember { mutableStateOf(BackupManager.getSchedule(context)) }
     var lastBackup by remember { mutableStateOf(BackupManager.getLastBackupTime(context)) }
+    var lastBackupSize by remember { mutableStateOf(BackupManager.getLastBackupSize(context)) }
+    var isSyncing by remember { mutableStateOf(false) }
+    var isDriveConnected by remember { mutableStateOf(GoogleDriveOAuthHelper.isConnected(context)) }
+    var pendingDriveAction by remember { mutableStateOf<String?>(null) }
+
+    var statusBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    fun handleDriveResult(action: String, result: DriveBackupResult) {
+        when (result) {
+            is DriveBackupResult.Success -> {
+                isDriveConnected = GoogleDriveOAuthHelper.isConnected(context)
+                lastBackup = BackupManager.getLastBackupTime(context)
+                lastBackupSize = BackupManager.getLastBackupSize(context)
+                val msg = if (action == "UPLOAD") "Cloud backup saved to Google Drive!" else "Restored from Google Drive!"
+                statusBanner = false to msg
+                if (action == "RESTORE") onDismiss()
+            }
+            is DriveBackupResult.Unauthorized -> {
+                isDriveConnected = false
+                statusBanner = true to result.message
+            }
+            is DriveBackupResult.RateLimited -> {
+                statusBanner = true to result.message
+            }
+            is DriveBackupResult.Error -> {
+                statusBanner = true to result.message
+            }
+        }
+    }
+
+    fun executeDriveAction(action: String, token: String) {
+        scope.launch {
+            isSyncing = true
+            val result = withContext(Dispatchers.IO) {
+                if (action == "UPLOAD") {
+                    BackupManager.backupToGoogleDrive(context, token)
+                } else {
+                    BackupManager.restoreFromGoogleDrive(context, token)
+                }
+            }
+            isSyncing = false
+            handleDriveResult(action, result)
+        }
+    }
+
+    val driveAuthConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { activityResult ->
+        val action = pendingDriveAction ?: "UPLOAD"
+        pendingDriveAction = null
+        when (val outcome = GoogleDriveOAuthHelper.extractTokenFromIntent(context, activityResult.data)) {
+            is DriveAuthOutcome.Authorized -> {
+                isDriveConnected = true
+                executeDriveAction(action, outcome.accessToken)
+            }
+            is DriveAuthOutcome.Failed -> {
+                statusBanner = true to outcome.message
+            }
+            is DriveAuthOutcome.NeedsConsent -> Unit
+        }
+    }
+
+    fun startDriveOAuthAction(action: String) {
+        if (isSyncing) return
+        statusBanner = null
+        scope.launch {
+            isSyncing = true
+            val outcome = GoogleDriveOAuthHelper.requestAuthorization(context)
+            isSyncing = false
+            when (outcome) {
+                is DriveAuthOutcome.Authorized -> {
+                    isDriveConnected = true
+                    executeDriveAction(action, outcome.accessToken)
+                }
+                is DriveAuthOutcome.NeedsConsent -> {
+                    pendingDriveAction = action
+                    driveAuthConsentLauncher.launch(
+                        IntentSenderRequest.Builder(outcome.pendingIntent.intentSender).build()
+                    )
+                }
+                is DriveAuthOutcome.Failed -> {
+                    statusBanner = true to outcome.message
+                }
+            }
+        }
+    }
 
     val saveToDriveOrStorageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -413,9 +744,26 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardSurface,
-        title = { Text("Backup & Restore", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary) },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("Backup & Restore", fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, color = SlateInk) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                statusBanner?.let { (isErr, msg) ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isErr) AbsentTint else PresentTint
+                    ) {
+                        Text(
+                            text = msg,
+                            modifier = Modifier.padding(10.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isErr) AbsentRed else PresentGreen
+                        )
+                    }
+                }
                 Surface(shape = RoundedCornerShape(10.dp), color = PresentTint) {
                     Text(
                         text = "Google Drive Auto-Backup & New-Device Auto-Restore is enabled via Android Backup.",
@@ -424,26 +772,131 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                         color = PresentGreen
                     )
                 }
-                Text("Last manual/scheduled backup: $lastBackup", style = MaterialTheme.typography.labelMedium, color = MutedInk)
-                Text("Auto-Backup Schedule:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BackupSchedule.entries.forEach { s ->
-                        FilterChip(
-                            selected = schedule == s,
-                            onClick = {
-                                schedule = s
-                                BackupManager.setSchedule(context, s)
-                            },
-                            label = { Text(s.name.lowercase().replaceFirstChar { it.uppercase() }, fontSize = 11.sp) }
-                        )
+                Surface(shape = RoundedCornerShape(10.dp), color = SubtleSurface, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Last Backup", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                            Text(lastBackup, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = SlateInk)
+                        }
+                        Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                            Text("File Size", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                            Text(lastBackupSize, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = ForestPrimary)
+                        }
                     }
                 }
+                val detectedLocal = remember { BackupManager.detectAvailableBackups(context).firstOrNull() }
+                if (detectedLocal != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ForestTint,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Detected Local Backup", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ForestPrimary)
+                                Text("${detectedLocal.name} (${detectedLocal.sizeFormatted})", style = MaterialTheme.typography.labelSmall, color = SlateInk)
+                            }
+                            TextButton(
+                                onClick = {
+                                    scope.launch(Dispatchers.IO) {
+                                        val ok = BackupManager.restoreFromFile(context, detectedLocal.file)
+                                        withContext(Dispatchers.Main) {
+                                            statusBanner = (!ok) to if (ok) "Restored ${detectedLocal.name}!" else "Restore failed"
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text("Restore", fontWeight = FontWeight.Bold, color = ForestPrimary)
+                            }
+                        }
+                    }
+                }
+                Text("Auto-Backup Schedule", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MutedInk)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SubtleSurface)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    BackupSchedule.entries.forEach { s ->
+                        val active = schedule == s
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    schedule = s
+                                    BackupManager.setSchedule(context, s)
+                                },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) CardSurface else Color.Transparent
+                        ) {
+                            Text(
+                                text = s.name.lowercase().replaceFirstChar { it.uppercase() },
+                                modifier = Modifier.padding(vertical = 7.dp, horizontal = 2.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                fontSize = 11.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) ForestPrimary else MutedInk,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+                if (isSyncing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = ForestPrimary)
+                }
                 Button(
-                    onClick = { saveToDriveOrStorageLauncher.launch("FarmHisab_Backup.json") },
+                    onClick = {
+                        scope.launch {
+                            isSyncing = true
+                            withContext(Dispatchers.IO) {
+                                BackupManager.createLocalBackupFile(context)
+                                BackupManager.syncToLinkedUri(context)
+                            }
+                            lastBackup = BackupManager.getLastBackupTime(context)
+                            lastBackupSize = BackupManager.getLastBackupSize(context)
+                            isSyncing = false
+                            Toast.makeText(context, "Backup completed ($lastBackupSize)", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    enabled = !isSyncing,
                     colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Save to Google Drive / Files")
+                    Text("Back Up Now")
+                }
+                Button(
+                    onClick = { startDriveOAuthAction("UPLOAD") },
+                    enabled = !isSyncing,
+                    colors = ButtonDefaults.buttonColors(containerColor = ForestAccent),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (isDriveConnected) "Cloud Backup to Google Drive (Connected)" else "Connect & Backup to Google Drive")
+                }
+                OutlinedButton(
+                    onClick = { startDriveOAuthAction("RESTORE") },
+                    enabled = !isSyncing,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Restore from Google Drive Cloud")
+                }
+                OutlinedButton(
+                    onClick = { saveToDriveOrStorageLauncher.launch("FarmHisab_Backup.json") },
+                    enabled = !isSyncing,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Save to Files / Local Storage")
                 }
                 OutlinedButton(
                     onClick = {

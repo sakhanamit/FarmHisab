@@ -74,11 +74,37 @@ fun ReportsScreen(viewModel: FarmViewModel) {
 
 @Composable
 private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
-    val transactions by viewModel.activeTransactions.collectAsState()
+    val allActiveTransactions by viewModel.activeTransactions.collectAsState()
     val cropProfits by viewModel.cropProfitSummaries.collectAsState()
     val farms by viewModel.farms.collectAsState()
     val parties by viewModel.parties.collectAsState()
     val context = LocalContext.current
+
+    var timeframe by remember { mutableStateOf("ALL") } // THIS_MONTH, 3M, YEAR, ALL, CUSTOM
+    val currentMonthPrefix = viewModel.todayDateString.take(7)
+    var customStart by remember { mutableStateOf("$currentMonthPrefix-01") }
+    var customEnd by remember { mutableStateOf(viewModel.todayDateString) }
+
+    val transactions = remember(allActiveTransactions, timeframe, customStart, customEnd) {
+        val cal = java.util.Calendar.getInstance()
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
+        val startDate: String? = when (timeframe) {
+            "THIS_MONTH" -> "$currentMonthPrefix-01"
+            "3M" -> {
+                cal.add(java.util.Calendar.MONTH, -3)
+                fmt.format(cal.time)
+            }
+            "YEAR" -> "${cal.get(java.util.Calendar.YEAR)}-01-01"
+            "CUSTOM" -> customStart.trim().takeIf { it.length >= 10 }
+            else -> null
+        }
+        val endDate: String? = if (timeframe == "CUSTOM") customEnd.trim().takeIf { it.length >= 10 } else null
+        allActiveTransactions.filter { tx ->
+            val afterStart = startDate == null || tx.date >= startDate
+            val beforeEnd = endDate == null || tx.date <= endDate
+            afterStart && beforeEnd
+        }
+    }
 
     val totalIncome = remember(transactions) { transactions.filter { it.type == "INCOME" }.sumOf { it.totalAmount } }
     val totalExpense = remember(transactions) { transactions.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount } }
@@ -106,6 +132,52 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp)
     ) {
+        // 0. Customizable Timeframe Analytics Filter
+        item {
+            LedgerCard {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Timeframe Analytics", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = SlateInk)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(
+                            listOf(
+                                "ALL" to "All Time",
+                                "THIS_MONTH" to "This Month",
+                                "3M" to "Last 3 Months",
+                                "YEAR" to "This Year",
+                                "CUSTOM" to "Custom Range"
+                            )
+                        ) { (key, label) ->
+                            FilterChip(
+                                selected = timeframe == key,
+                                onClick = { timeframe = key },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                    if (timeframe == "CUSTOM") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            com.farm.hisab.ui.components.MiniCalendarDateField(
+                                value = customStart,
+                                onDateSelected = { customStart = it },
+                                label = "From",
+                                modifier = Modifier.weight(1f)
+                            )
+                            com.farm.hisab.ui.components.MiniCalendarDateField(
+                                value = customEnd,
+                                onDateSelected = { customEnd = it },
+                                label = "To",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "${transactions.size} entries in selected timeframe",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedInk
+                    )
+                }
+            }
+        }
         // 1. Season Profit & Loss / Farm Profit
         item {
             LedgerCard {
@@ -137,65 +209,45 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                         Text("Total Expense", color = MutedInk)
                         Text("₹${totalExpense.toInt()}", fontWeight = FontWeight.Bold, color = AbsentRed)
                     }
+                    val dailyBookOverheads = transactions
+                        .filter { it.farmId == null && it.cropSeasonId == null && it.type == "EXPENSE" }
+                        .sumOf { it.totalAmount }
+                    val farmOnlyNet = transactions
+                        .filter { it.farmId != null }
+                        .sumOf { if (it.type == "INCOME") it.totalAmount else -it.totalAmount }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Farm Plots Net", color = MutedInk, style = MaterialTheme.typography.labelMedium)
+                        Text("₹${farmOnlyNet.toInt()}", fontWeight = FontWeight.SemiBold, color = SlateInk)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Daily Book Overheads", color = MutedInk, style = MaterialTheme.typography.labelMedium)
+                        Text("-₹${dailyBookOverheads.toInt()}", fontWeight = FontWeight.SemiBold, color = AbsentRed)
+                    }
                     HorizontalDivider(color = CardBorder)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Net Profit", fontWeight = FontWeight.Bold, color = SlateInk)
+                        Text("True Net Balance", fontWeight = FontWeight.Bold, color = SlateInk)
                         Text("₹${netProfit.toInt()}", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (netProfit >= 0) ForestPrimary else AbsentRed)
                     }
                 }
             }
         }
 
-        // 2. Season Profit & Loss + Crop Profitability
+        // 2. Crop Profitability (Fixed: show Farm Name in parentheses + Combined Crop Total)
         item {
-            val seasonProfits = remember(cropProfits) {
-                cropProfits.groupBy { it.crop.seasonName.ifBlank { "General" } }
-                    .map { (season, list) ->
-                        Triple(
-                            season,
-                            list.sumOf { it.income },
-                            list.sumOf { it.expense }
-                        )
-                    }
+            val farmNameMap = remember(farms) { farms.associateBy({ it.id }, { it.name }) }
+            val combinedByCrop = remember(cropProfits) {
+                cropProfits.groupBy { it.crop.cropName.trim() }
+                    .mapValues { (_, list) -> list.sumOf { it.profit } }
             }
-            LedgerCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Season Profit & Loss", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
-                        TextButton(onClick = {
-                            val lines = seasonProfits.map { (season, inc, exp) ->
-                                season to "In ₹${inc.toInt()} | Out ₹${exp.toInt()} | P/L ₹${(inc - exp).toInt()}"
-                            }
-                            ReportExporter.shareFarmFinancialPdf(context, "Season Profit & Loss", "By Season", lines)
-                        }) {
-                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("PDF")
-                        }
-                    }
-                    if (seasonProfits.isEmpty()) {
-                        Text("No active seasons yet.", color = MutedInk)
-                    } else {
-                        seasonProfits.forEach { (season, inc, exp) ->
-                            val profit = inc - exp
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(season, color = SlateInk)
-                                Text("₹${profit.toInt()}", fontWeight = FontWeight.Bold, color = if (profit >= 0) PresentGreen else AbsentRed)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Crop Profitability
-        item {
             LedgerCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Crop Profitability", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
                         TextButton(onClick = {
-                            val lines = cropProfits.map { "${it.crop.cropName} (${it.crop.seasonName})" to "In ₹${it.income.toInt()} | Out ₹${it.expense.toInt()} | P/L ₹${it.profit.toInt()}" }
+                            val lines = cropProfits.map {
+                                val fName = it.crop.farmId?.let { id -> farmNameMap[id] } ?: it.crop.seasonName.ifBlank { "Plot" }
+                                "${it.crop.cropName} ($fName)" to "In ₹${it.income.toInt()} | Out ₹${it.expense.toInt()} | P/L ₹${it.profit.toInt()}"
+                            }
                             ReportExporter.shareFarmFinancialPdf(context, "Crop Profitability", "Active Crop Seasons", lines)
                         }) {
                             Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -207,9 +259,20 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                         Text("No active crop seasons yet.", color = MutedInk)
                     } else {
                         cropProfits.forEach { cp ->
+                            val fName = cp.crop.farmId?.let { farmNameMap[it] } ?: cp.crop.seasonName.ifBlank { "Plot" }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${cp.crop.cropName} (${cp.crop.seasonName})", color = SlateInk)
+                                Text("${cp.crop.cropName} ($fName)", color = SlateInk)
                                 Text("₹${cp.profit.toInt()}", fontWeight = FontWeight.Bold, color = if (cp.profit >= 0) PresentGreen else AbsentRed)
+                            }
+                        }
+                        if (combinedByCrop.isNotEmpty()) {
+                            HorizontalDivider(color = CardBorder)
+                            Text("Combined Crop Totals", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MutedInk)
+                            combinedByCrop.forEach { (cropName, totalPl) ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Total $cropName", color = SlateInk, fontWeight = FontWeight.SemiBold)
+                                    Text("₹${totalPl.toInt()}", fontWeight = FontWeight.Bold, color = if (totalPl >= 0) ForestPrimary else AbsentRed)
+                                }
                             }
                         }
                     }
@@ -217,18 +280,46 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
             }
         }
 
-        // 3. Farm / Khet Profit
+        // 4. Farm / Khet Profit (with Hide ₹0 inactive toggle ON by default)
         if (farms.isNotEmpty()) {
             item {
+                var hideZeroInactive by remember { mutableStateOf(true) }
+                val farmRows = remember(farms, transactions, hideZeroInactive) {
+                    farms.map { farm ->
+                        val fTxs = transactions.filter { it.farmId == farm.id }
+                        val rawInc = fTxs.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
+                        val rawExp = fTxs.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount }
+                        val fProfit = viewModel.shareAdjustedAmount(rawInc - rawExp, farm)
+                        Triple(farm, fProfit, fTxs.isNotEmpty())
+                    }.filter { (_, profit, hasTx) ->
+                        !hideZeroInactive || hasTx || profit != 0.0
+                    }
+                }
                 LedgerCard {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Profit by Farm / Khet", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
-                        farms.forEach { farm ->
-                            val fTxs = transactions.filter { it.farmId == farm.id }
-                            val fProfit = fTxs.filter { it.type == "INCOME" }.sumOf { it.totalAmount } - fTxs.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount }
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(farm.name, color = SlateInk)
-                                Text("₹${fProfit.toInt()}", fontWeight = FontWeight.Bold, color = if (fProfit >= 0) ForestPrimary else AbsentRed)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Profit by Farm / Khet", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
+                            FilterChip(
+                                selected = hideZeroInactive,
+                                onClick = { hideZeroInactive = !hideZeroInactive },
+                                label = { Text("Hide ₹0", fontSize = 11.sp) }
+                            )
+                        }
+                        if (farmRows.isEmpty()) {
+                            Text("No active farm transactions in this timeframe.", color = MutedInk)
+                        } else {
+                            farmRows.forEach { (farm, fProfit, _) ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(
+                                        text = if (farm.tenure == "Shared") "${farm.name} (${farm.sharePercent}%)" else farm.name,
+                                        color = SlateInk
+                                    )
+                                    Text("₹${fProfit.toInt()}", fontWeight = FontWeight.Bold, color = if (fProfit >= 0) ForestPrimary else AbsentRed)
+                                }
                             }
                         }
                     }

@@ -31,6 +31,7 @@ private val PARTY_ROLES = listOf("BUYER", "VYAPARI", "VENDOR", "TRANSPORTER", "S
 @Composable
 fun KhataScreen(
     viewModel: FarmViewModel,
+    contractFarmingEnabled: Boolean = true,
     onOpenContracts: () -> Unit
 ) {
     val summaries by viewModel.partyLedgerSummaries.collectAsState()
@@ -55,9 +56,18 @@ fun KhataScreen(
                 LedgerCard {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Party Khata & Udhar", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary, style = MaterialTheme.typography.titleLarge)
-                            TextButton(onClick = onOpenContracts) {
-                                Text(strings.contracts, fontWeight = FontWeight.Bold, color = HarvestAmber)
+                            Text(
+                                "Party Khata & Udhar",
+                                modifier = Modifier.weight(1f),
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Bold,
+                                color = ForestPrimary,
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            if (contractFarmingEnabled) {
+                                TextButton(onClick = onOpenContracts) {
+                                    Text(strings.contracts, fontWeight = FontWeight.Bold, color = HarvestAmber, maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

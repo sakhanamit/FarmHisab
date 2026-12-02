@@ -4,12 +4,12 @@
 
 **Complete offline-first Android ledger for farm income, expenses, crops, contracts, party khata, and labour payroll.**
 
-[![Release](https://img.shields.io/badge/Release-v3.1-11382B?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v3.1)
-[![Platform](https://img.shields.io/badge/Android-API%2026%2B-1F5C46?style=flat-square&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-196F4E?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Room](https://img.shields.io/badge/Database-Room%20SQLite-C26D1F?style=flat-square)](https://developer.android.com/training/data-storage/room)
+[![Release](https://img.shields.io/badge/Release-v4.0-1B365D?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.0)
+[![Platform](https://img.shields.io/badge/Android-API%2026%2B-0F766E?style=flat-square&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-294D82?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Room](https://img.shields.io/badge/Database-Room%20SQLite-D99B26?style=flat-square)](https://developer.android.com/training/data-storage/room)
 
-[**Download v3.1 APK (1.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
+[**Download v4.0 APK (1.7 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
 
 </div>
 
@@ -21,7 +21,7 @@
 
 ---
 
-## Key Features (v3.0)
+## Key Features (v4.0)
 
 <table>
   <tr>
@@ -78,9 +78,9 @@
 
 ---
 
-## Release Notes (v3.1)
+## Release Notes (v4.0)
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the complete v3.1 changelog.
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the complete v4.0 changelog.
 
 ---
 

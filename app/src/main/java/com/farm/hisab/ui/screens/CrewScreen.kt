@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,7 +27,8 @@ import com.farm.hisab.ui.theme.*
 @Composable
 fun CrewScreen(
     viewModel: FarmViewModel,
-    onSelectWorker: (Worker) -> Unit
+    onSelectWorker: (Worker) -> Unit,
+    onAddWorker: () -> Unit = {}
 ) {
     val workers by viewModel.workers.collectAsState()
     val context = LocalContext.current
@@ -53,15 +55,30 @@ fun CrewScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Farm Crew", style = MaterialTheme.typography.titleLarge, color = SlateInk)
-                Surface(shape = RoundedCornerShape(20.dp), color = ForestTint) {
-                    Text(
-                        text = "${workers.size} Active",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ForestPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Farm Crew", style = MaterialTheme.typography.titleLarge, color = SlateInk)
+                    Surface(shape = RoundedCornerShape(20.dp), color = ForestTint) {
+                        Text(
+                            text = "${workers.size} Active",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ForestPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                FilledTonalButton(
+                    onClick = onAddWorker,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = ForestTint,
+                        contentColor = ForestPrimary
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add Worker", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -87,8 +104,20 @@ fun CrewScreen(
         if (filteredWorkers.isEmpty()) {
             item {
                 LedgerCard {
-                    Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        Text("No workers found. Tap + Add Worker.", color = MutedInk)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("No workers found.", color = MutedInk)
+                        Button(
+                            onClick = onAddWorker,
+                            colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary)
+                        ) {
+                            Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Add First Worker")
+                        }
                     }
                 }
             }

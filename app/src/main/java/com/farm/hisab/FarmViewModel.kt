@@ -162,18 +162,21 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
     val allTransactions: StateFlow<List<FarmTransaction>> = dao.getAllTransactions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Unfiltered active transactions (excludes archived crops, independent of Entries farm filter)
+    val unfilteredActiveTransactions: StateFlow<List<FarmTransaction>> = combine(
+        allTransactions,
+        cropSeasons
+    ) { txs, crops ->
+        val archivedCropIds = crops.filter { it.isArchived }.map { it.id }.toSet()
+        txs.filter { tx -> tx.cropSeasonId == null || !archivedCropIds.contains(tx.cropSeasonId) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // Active transactions exclude archived crops and optionally filter by selected farm
     val activeTransactions: StateFlow<List<FarmTransaction>> = combine(
-        allTransactions,
-        cropSeasons,
+        unfilteredActiveTransactions,
         selectedFarmFilterId
-    ) { txs, crops, farmFilter ->
-        val archivedCropIds = crops.filter { it.isArchived }.map { it.id }.toSet()
-        txs.filter { tx ->
-            val notArchived = tx.cropSeasonId == null || !archivedCropIds.contains(tx.cropSeasonId)
-            val matchesFarm = farmFilter == null || tx.farmId == farmFilter
-            notArchived && matchesFarm
-        }
+    ) { txs, farmFilter ->
+        if (farmFilter == null) txs else txs.filter { it.farmId == farmFilter }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val activities: StateFlow<List<FarmActivity>> = dao.getAllActivities()
@@ -243,11 +246,14 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
         // Seed default expense categories only (no prefilled workers or transactions)
         viewModelScope.launch(Dispatchers.IO) {
             val existingCats = dao.getAllCategories().firstOrNull().orEmpty()
-            if (existingCats.isEmpty()) {
-                listOf(
-                    "Seed", "Khaad", "Fertilizer", "Pesticide",
-                    "Labour", "Irrigation", "Transport", "Tractor", "Mandi Kharcha"
-                ).forEach { name ->
+            val existingNames = existingCats.map { it.name.lowercase() }.toSet()
+            listOf(
+                "Seed", "Khaad", "Fertilizer", "Pesticide",
+                "Labour", "Harvesting Cost", "Irrigation", "Transport", "Tractor",
+                "Tractor Servicing", "Diesel / Fuel", "Equipment Repair",
+                "Mandi Kharcha", "General Maintenance", "Shared Costs"
+            ).forEach { name ->
+                if (!existingNames.contains(name.lowercase())) {
                     dao.saveCategory(ExpenseCategory(name = name, isCustom = false))
                 }
             }
@@ -263,7 +269,7 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
             val totalAttendance = workerLogs.sumOf { it.attendance }
             val totalAdvance = workerLogs.sumOf { it.advancePaid }
             val totalOT = workerLogs.sumOf { it.overtimeHours }
-            val gross = if (worker.type == "PERMANENT" || worker.type == "REGULAR") {
+            val gross = if (worker.type == "PERMANENT" || worker.type == "REGULAR" || worker.type == "DRIVER") {
                 (worker.rate / 30.0) * totalAttendance
             } else {
                 worker.rate * totalAttendance
@@ -309,7 +315,10 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveWorker(worker: Worker) = viewModelScope.launch(Dispatchers.IO) { dao.saveWorker(worker) }
+    fun saveWorker(worker: Worker) = viewModelScope.launch(Dispatchers.IO) {
+        if (worker.name.isBlank()) return@launch
+        dao.saveWorker(worker.copy(name = worker.name.trim()))
+    }
     fun updateWorker(worker: Worker) = viewModelScope.launch(Dispatchers.IO) { dao.updateWorker(worker) }
     fun deleteWorker(worker: Worker) = viewModelScope.launch(Dispatchers.IO) { dao.updateWorker(worker.copy(isActive = false)) }
 
@@ -332,22 +341,94 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
     fun setFarmFilter(farmId: Int?) { selectedFarmFilterId.value = farmId }
 
     // --- Farm Hisab, Crops, Activities, Khata, Contracts Actions ---
-    fun saveFarm(farm: FarmPlot) = viewModelScope.launch(Dispatchers.IO) { dao.saveFarm(farm) }
+    fun saveFarm(farm: FarmPlot) = viewModelScope.launch(Dispatchers.IO) {
+        if (farm.name.isBlank()) return@launch
+        dao.saveFarm(farm.copy(name = farm.name.trim()))
+    }
     fun deleteFarm(farm: FarmPlot) = viewModelScope.launch(Dispatchers.IO) { dao.deleteFarm(farm) }
 
-    fun saveCropSeason(crop: CropSeason) = viewModelScope.launch(Dispatchers.IO) { dao.saveCropSeason(crop) }
+    fun saveCropSeason(crop: CropSeason) = viewModelScope.launch(Dispatchers.IO) {
+        if (crop.cropName.isBlank()) return@launch
+        dao.saveCropSeason(crop.copy(cropName = crop.cropName.trim(), seasonName = crop.seasonName.trim()))
+    }
+    fun updateCropSeason(crop: CropSeason) = viewModelScope.launch(Dispatchers.IO) {
+        if (crop.cropName.isBlank()) return@launch
+        dao.updateCropSeason(crop.copy(cropName = crop.cropName.trim(), seasonName = crop.seasonName.trim()))
+    }
     fun toggleArchiveCrop(crop: CropSeason) = viewModelScope.launch(Dispatchers.IO) {
         dao.updateCropSeason(crop.copy(isArchived = !crop.isArchived))
+    }
+    fun deleteCropSeason(crop: CropSeason) = viewModelScope.launch(Dispatchers.IO) {
+        dao.deleteCropSeason(crop)
     }
 
     fun addCustomCategory(name: String) = viewModelScope.launch(Dispatchers.IO) {
         if (name.isNotBlank()) dao.saveCategory(ExpenseCategory(name = name.trim(), isCustom = true))
     }
 
-    fun saveParty(party: Party) = viewModelScope.launch(Dispatchers.IO) { dao.saveParty(party) }
+    fun saveParty(party: Party) = viewModelScope.launch(Dispatchers.IO) {
+        if (party.name.isBlank()) return@launch
+        dao.saveParty(party.copy(name = party.name.trim()))
+    }
     fun deleteParty(party: Party) = viewModelScope.launch(Dispatchers.IO) { dao.deleteParty(party) }
 
-    fun saveTransaction(tx: FarmTransaction) = viewModelScope.launch(Dispatchers.IO) { dao.saveTransaction(tx) }
+    fun shareAdjustedAmount(amount: Double, farm: FarmPlot?): Double {
+        if (farm == null || farm.tenure != "Shared") return amount
+        val pct = farm.sharePercent.coerceIn(1, 100)
+        return amount * (pct / 100.0)
+    }
+
+    fun payCrewToLedger(
+        worker: Worker,
+        amount: Double,
+        farmId: Int?,
+        date: String,
+        notes: String = "",
+        category: String = if (farmId != null) "Harvesting Cost" else "Labour"
+    ) = viewModelScope.launch(Dispatchers.IO) {
+        if (amount <= 0.0) return@launch
+        val noteText = buildString {
+            append("Wage: ${worker.name}")
+            if (notes.isNotBlank()) append(" — ${notes.trim()}")
+        }
+        dao.saveTransaction(
+            FarmTransaction(
+                date = date,
+                type = "EXPENSE",
+                category = category,
+                farmId = farmId,
+                cropSeasonId = null,
+                partyId = null,
+                totalAmount = amount,
+                paidAmount = amount,
+                paymentStatus = "PAID",
+                notes = noteText
+            )
+        )
+    }
+
+    fun saveTransaction(tx: FarmTransaction) = viewModelScope.launch(Dispatchers.IO) {
+        if (tx.totalAmount <= 0.0) return@launch
+        val clampedPaid = tx.paidAmount.coerceIn(0.0, tx.totalAmount)
+        dao.saveTransaction(tx.copy(paidAmount = clampedPaid))
+    }
+
+    fun saveTransactionWithAutoAccount(
+        tx: FarmTransaction,
+        accountName: String?,
+        accountType: String = "SHOPKEEPER"
+    ) = viewModelScope.launch(Dispatchers.IO) {
+        if (tx.totalAmount <= 0.0) return@launch
+        var resolvedPartyId = tx.partyId
+        val trimmed = accountName?.trim().orEmpty()
+        if (resolvedPartyId == null && trimmed.isNotBlank()) {
+            val existing = dao.getAllParties().firstOrNull()
+                ?.find { it.name.equals(trimmed, ignoreCase = true) }
+            resolvedPartyId = existing?.id ?: dao.saveParty(Party(name = trimmed, role = accountType)).toInt()
+        }
+        val clampedPaid = tx.paidAmount.coerceIn(0.0, tx.totalAmount)
+        dao.saveTransaction(tx.copy(partyId = resolvedPartyId, paidAmount = clampedPaid))
+    }
     fun settleTransaction(tx: FarmTransaction) = viewModelScope.launch(Dispatchers.IO) {
         dao.updateTransaction(tx.copy(paidAmount = tx.totalAmount, paymentStatus = "PAID"))
     }
@@ -356,11 +437,20 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
     fun saveActivity(activity: FarmActivity) = viewModelScope.launch(Dispatchers.IO) { dao.saveActivity(activity) }
     fun deleteActivity(activity: FarmActivity) = viewModelScope.launch(Dispatchers.IO) { dao.deleteActivity(activity) }
 
-    fun saveContract(contract: Contract) = viewModelScope.launch(Dispatchers.IO) { dao.saveContract(contract) }
+    fun saveContract(contract: Contract) = viewModelScope.launch(Dispatchers.IO) {
+        if (contract.buyerOrCompany.isBlank() || contract.cropName.isBlank()) return@launch
+        dao.saveContract(
+            contract.copy(
+                buyerOrCompany = contract.buyerOrCompany.trim(),
+                cropName = contract.cropName.trim()
+            )
+        )
+    }
     fun toggleContractClosed(contract: Contract) = viewModelScope.launch(Dispatchers.IO) {
         dao.updateContract(contract.copy(isClosed = !contract.isClosed))
     }
     fun saveContractDelivery(delivery: ContractDelivery) = viewModelScope.launch(Dispatchers.IO) {
+        if (delivery.quantity <= 0.0) return@launch
         dao.saveContractDelivery(delivery)
     }
 }

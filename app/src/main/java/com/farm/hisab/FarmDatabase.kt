@@ -20,7 +20,8 @@ data class Worker(
 // 2. Daily Attendance & Cash Advances
 @Entity(
     tableName = "daily_logs",
-    primaryKeys = ["date", "workerId"]
+    primaryKeys = ["date", "workerId"],
+    indices = [Index(value = ["workerId", "date"])]
 )
 data class DailyLog(
     val date: String,        // Format: "YYYY-MM-DD"
@@ -37,7 +38,9 @@ data class FarmPlot(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val name: String,
     val area: String = "",
-    val location: String = ""
+    val location: String = "",
+    val tenure: String = "Owned",
+    val sharePercent: Int = 100
 )
 
 // 4. Crop & Season Records (with Archive flag)
@@ -49,7 +52,8 @@ data class CropSeason(
     val farmId: Int? = null,
     val sowingDate: String = "",
     val harvestDate: String = "",
-    val isArchived: Boolean = false
+    val isArchived: Boolean = false,
+    val yieldQuintals: Double = 0.0
 )
 
 // 5. Custom & Default Expense Categories
@@ -71,7 +75,15 @@ data class Party(
 )
 
 // 7. Daily Farm Hisab (Income & Expenses with Quantity*Rate, Payment Status, Due Date, Bill Attachment)
-@Entity(tableName = "farm_transactions")
+@Entity(
+    tableName = "farm_transactions",
+    indices = [
+        Index(value = ["date"]),
+        Index(value = ["cropSeasonId"]),
+        Index(value = ["partyId"]),
+        Index(value = ["farmId"])
+    ]
+)
 data class FarmTransaction(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val date: String,           // "YYYY-MM-DD"
@@ -91,7 +103,10 @@ data class FarmTransaction(
 )
 
 // 8. Farm Activities (Sowing, Spraying, Irrigation, Fertilizing, Harvesting, Other)
-@Entity(tableName = "farm_activities")
+@Entity(
+    tableName = "farm_activities",
+    indices = [Index(value = ["cropSeasonId", "date"])]
+)
 data class FarmActivity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val date: String,
@@ -116,7 +131,10 @@ data class Contract(
 )
 
 // 10. Contract Deliveries & Payments Received
-@Entity(tableName = "contract_deliveries")
+@Entity(
+    tableName = "contract_deliveries",
+    indices = [Index(value = ["contractId", "date"])]
+)
 data class ContractDelivery(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val contractId: Int,
@@ -176,6 +194,9 @@ interface FarmDao {
 
     @Update
     fun updateCropSeason(crop: CropSeason)
+
+    @Delete
+    fun deleteCropSeason(crop: CropSeason)
 
     // Expense Categories
     @Query("SELECT * FROM expense_categories ORDER BY isCustom ASC, id ASC")
@@ -247,7 +268,7 @@ interface FarmDao {
         Contract::class,
         ContractDelivery::class
     ],
-    version = 4,
+    version = 7,
     exportSchema = false
 )
 abstract class FarmDatabase : RoomDatabase() {
@@ -286,6 +307,31 @@ abstract class FarmDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_daily_logs_workerId_date` ON `daily_logs` (`workerId`, `date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_farm_transactions_date` ON `farm_transactions` (`date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_farm_transactions_cropSeasonId` ON `farm_transactions` (`cropSeasonId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_farm_transactions_partyId` ON `farm_transactions` (`partyId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_farm_transactions_farmId` ON `farm_transactions` (`farmId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_farm_activities_cropSeasonId_date` ON `farm_activities` (`cropSeasonId`, `date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_contract_deliveries_contractId_date` ON `contract_deliveries` (`contractId`, `date`)")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `farm_plots` ADD COLUMN `tenure` TEXT NOT NULL DEFAULT 'Owned'")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `farm_plots` ADD COLUMN `sharePercent` INTEGER NOT NULL DEFAULT 100")
+                db.execSQL("ALTER TABLE `crop_seasons` ADD COLUMN `yieldQuintals` REAL NOT NULL DEFAULT 0.0")
+            }
+        }
+
         fun getDatabase(context: Context): FarmDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -293,7 +339,7 @@ abstract class FarmDatabase : RoomDatabase() {
                     FarmDatabase::class.java,
                     "farm_hisab_db"
                 )
-                    .addMigrations(MIGRATION_3_4)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                 INSTANCE = instance
                 instance

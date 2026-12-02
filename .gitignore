@@ -12,6 +12,8 @@
 .kotlin/
 
 # Keystore & APKs
+keystore.properties
+.env*
 *.jks
 *.keystore
 *.apk
