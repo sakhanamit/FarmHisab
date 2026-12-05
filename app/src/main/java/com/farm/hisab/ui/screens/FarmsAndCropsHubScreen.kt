@@ -36,8 +36,9 @@ fun FarmsAndCropsHubScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            val strings = com.farm.hisab.LocalAppStrings.current
             Text(
-                text = "Farms & Crops",
+                text = strings.farmsLandArea,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
                 color = SlateInk

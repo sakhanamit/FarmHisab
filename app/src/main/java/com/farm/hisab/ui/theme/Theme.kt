@@ -75,7 +75,7 @@ val HalfTint: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF332815) else Color(0xFFFDF4E1)
 
 val AbsentRed: Color
-    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFFFB8C66) else Color(0xFFC85A32)
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFFFB8C66) else Color(0xFFB84A22)
 
 val AbsentTint: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF361F18) else Color(0xFFFBECE7)

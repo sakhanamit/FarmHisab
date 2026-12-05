@@ -16,16 +16,21 @@ data class SmartAlert(
 
 object SmartAlertsEngine {
     fun calculateCropDays(sowingDate: String, referenceMillis: Long = System.currentTimeMillis()): Int? {
-        if (sowingDate.isBlank()) return null
-        return try {
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            sdf.isLenient = false
-            val parsed = sdf.parse(sowingDate.trim()) ?: return null
-            val diffDays = TimeUnit.MILLISECONDS.toDays(referenceMillis - parsed.time).toInt()
-            if (diffDays < 0) 0 else diffDays + 1
-        } catch (_: Exception) {
-            null
+        val trimmed = sowingDate.trim()
+        if (trimmed.isBlank()) return null
+        val patterns = listOf("dd-MM-yyyy", "yyyy-MM-dd")
+        for (pattern in patterns) {
+            try {
+                val sdf = SimpleDateFormat(pattern, Locale.US)
+                sdf.isLenient = false
+                val parsed = sdf.parse(trimmed) ?: continue
+                val diffDays = TimeUnit.MILLISECONDS.toDays(referenceMillis - parsed.time).toInt()
+                return if (diffDays < 0) 0 else diffDays + 1
+            } catch (_: Exception) {
+                // try next pattern
+            }
         }
+        return null
     }
 
     fun generateAlerts(

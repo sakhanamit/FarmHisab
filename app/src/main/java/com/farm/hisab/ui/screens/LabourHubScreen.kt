@@ -49,7 +49,8 @@ fun LabourHubScreen(
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("Attendance", "Monthly Hisab", "Crew").forEachIndexed { idx, title ->
+                    val strings = com.farm.hisab.LocalAppStrings.current
+                    listOf(strings.attendance, strings.monthlyHisab, strings.crew).forEachIndexed { idx, title ->
                         val active = subTab == idx
                         Surface(
                             modifier = Modifier

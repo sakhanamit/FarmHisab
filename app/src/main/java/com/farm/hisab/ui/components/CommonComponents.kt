@@ -654,6 +654,32 @@ fun EditWorkerDialog(
     )
 }
 
+fun parseAnyAppDate(raw: String): Date? {
+    val trimmed = raw.trim()
+    if (trimmed.isBlank()) return null
+    for (pattern in listOf("dd-MM-yyyy", "yyyy-MM-dd")) {
+        try {
+            val sdf = SimpleDateFormat(pattern, Locale.US)
+            sdf.isLenient = false
+            val parsed = sdf.parse(trimmed)
+            if (parsed != null) return parsed
+        } catch (_: Exception) {
+            // try next pattern
+        }
+    }
+    return null
+}
+
+fun formatDateDdMmYyyy(raw: String): String {
+    val parsed = parseAnyAppDate(raw) ?: return raw
+    return SimpleDateFormat("dd-MM-yyyy", Locale.US).format(parsed)
+}
+
+fun toIsoDateYyyyMmDd(raw: String): String {
+    val parsed = parseAnyAppDate(raw) ?: return raw
+    return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(parsed)
+}
+
 @Composable
 fun MiniCalendarDateField(
     value: String,
@@ -662,13 +688,15 @@ fun MiniCalendarDateField(
     modifier: Modifier = Modifier
 ) {
     var showPicker by remember { mutableStateOf(false) }
+    val displayValue = remember(value) { formatDateDdMmYyyy(value) }
 
     Box(modifier = modifier) {
         OutlinedTextField(
-            value = value,
+            value = displayValue,
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
+            placeholder = { Text("DD-MM-YYYY") },
             trailingIcon = {
                 Icon(
                     Icons.Default.CalendarMonth,
@@ -689,7 +717,7 @@ fun MiniCalendarDateField(
 
     if (showPicker) {
         MiniCalendarDialog(
-            initialDate = value,
+            initialDate = displayValue,
             onDismiss = { showPicker = false },
             onDateSelected = { picked ->
                 onDateSelected(picked)
@@ -705,21 +733,18 @@ fun MiniCalendarDialog(
     onDismiss: () -> Unit,
     onDateSelected: (String) -> Unit
 ) {
-    val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
-    val todayStr = remember { sdf.format(Date()) }
+    val ddmmyyyy = remember { SimpleDateFormat("dd-MM-yyyy", Locale.US) }
+    val normalizedInitial = remember(initialDate) { formatDateDdMmYyyy(initialDate) }
+    val todayStr = remember { ddmmyyyy.format(Date()) }
     val yesterdayStr = remember {
         val cal = Calendar.getInstance()
         cal.add(Calendar.DAY_OF_YEAR, -1)
-        sdf.format(cal.time)
+        ddmmyyyy.format(cal.time)
     }
 
-    val initialCal = remember(initialDate) {
+    val initialCal = remember(normalizedInitial) {
         Calendar.getInstance().apply {
-            val parsed = try {
-                if (initialDate.isNotBlank()) sdf.parse(initialDate.trim()) else null
-            } catch (_: Exception) {
-                null
-            }
+            val parsed = parseAnyAppDate(normalizedInitial)
             if (parsed != null) time = parsed
         }
     }
@@ -749,7 +774,7 @@ fun MiniCalendarDialog(
         shape = RoundedCornerShape(20.dp),
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Select Date", fontWeight = FontWeight.Bold, color = SlateInk, fontSize = 18.sp)
+                Text("Select Date (DD-MM-YYYY)", fontWeight = FontWeight.Bold, color = SlateInk, fontSize = 17.sp)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -757,7 +782,7 @@ fun MiniCalendarDialog(
                     Surface(
                         onClick = { onDateSelected(todayStr) },
                         shape = RoundedCornerShape(999.dp),
-                        color = if (initialDate == todayStr) ForestPrimary else ForestTint,
+                        color = if (normalizedInitial == todayStr) ForestPrimary else ForestTint,
                         border = BorderStroke(1.dp, ForestPrimary.copy(alpha = 0.35f)),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -767,13 +792,13 @@ fun MiniCalendarDialog(
                             textAlign = TextAlign.Center,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp,
-                            color = if (initialDate == todayStr) Color.White else ForestPrimary
+                            color = if (normalizedInitial == todayStr) Color.White else ForestPrimary
                         )
                     }
                     Surface(
                         onClick = { onDateSelected(yesterdayStr) },
                         shape = RoundedCornerShape(999.dp),
-                        color = if (initialDate == yesterdayStr) ForestPrimary else SubtleSurface,
+                        color = if (normalizedInitial == yesterdayStr) ForestPrimary else SubtleSurface,
                         border = BorderStroke(1.dp, CardBorder),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -783,7 +808,7 @@ fun MiniCalendarDialog(
                             textAlign = TextAlign.Center,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp,
-                            color = if (initialDate == yesterdayStr) Color.White else SlateInk
+                            color = if (normalizedInitial == yesterdayStr) Color.White else SlateInk
                         )
                     }
                 }
@@ -854,12 +879,12 @@ fun MiniCalendarDialog(
                                 if (dayNum in 1..daysInMonth) {
                                     val cellDate = String.format(
                                         Locale.US,
-                                        "%04d-%02d-%02d",
-                                        displayYear,
+                                        "%02d-%02d-%04d",
+                                        dayNum,
                                         displayMonth + 1,
-                                        dayNum
+                                        displayYear
                                     )
-                                    val isSelected = cellDate == initialDate
+                                    val isSelected = cellDate == normalizedInitial
                                     val isToday = cellDate == todayStr
                                     Box(
                                         modifier = Modifier

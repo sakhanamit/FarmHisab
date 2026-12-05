@@ -91,6 +91,59 @@ fun FarmHisabScreen(
         }
     }
 
+    FarmHisabScreenContent(
+        transactions = transactions,
+        farms = farms,
+        crops = crops,
+        parties = parties,
+        categories = categories,
+        todayDate = viewModel.todayDateString,
+        onOpenReports = onOpenReports,
+        onOpenAttachment = ::openAttachment,
+        onSettleTransaction = { viewModel.settleTransaction(it) },
+        onDeleteTransaction = { viewModel.deleteTransaction(it) },
+        onAddCustomCategory = { viewModel.addCustomCategory(it) },
+        onSaveTransactionWithAutoAccount = { tx, newAccountName ->
+            viewModel.saveTransactionWithAutoAccount(tx, newAccountName)
+        },
+        onSaveFarm = { name, area -> viewModel.saveFarm(FarmPlot(name = name, area = area)) }
+    )
+}
+
+@Composable
+fun FarmHisabScreenContent(
+    transactions: List<FarmTransaction>,
+    farms: List<FarmPlot>,
+    crops: List<CropSeason>,
+    parties: List<Party>,
+    categories: List<ExpenseCategory>,
+    todayDate: String,
+    onOpenReports: () -> Unit = {},
+    onOpenAttachment: (String) -> Unit = {},
+    onSettleTransaction: (FarmTransaction) -> Unit = {},
+    onDeleteTransaction: (FarmTransaction) -> Unit = {},
+    onAddCustomCategory: (String) -> Unit = {},
+    onSaveTransactionWithAutoAccount: (FarmTransaction, String?) -> Unit = { _, _ -> },
+    onSaveFarm: (String, String) -> Unit = { _, _ -> }
+) {
+    val strings = LocalAppStrings.current
+    var showAddTxDialog by remember { mutableStateOf(false) }
+    var initialTxType by remember { mutableStateOf("EXPENSE") }
+    var typeFilter by remember { mutableStateOf("ALL") } // ALL, INCOME, EXPENSE
+    var showAddFarmDialog by remember { mutableStateOf(false) }
+    var deletingTx by remember { mutableStateOf<FarmTransaction?>(null) }
+
+    val totalIncome = remember(transactions) { transactions.filter { it.type == "INCOME" }.sumOf { it.totalAmount } }
+    val totalExpense = remember(transactions) { transactions.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount } }
+    val pendingCount = remember(transactions) { transactions.count { it.paymentStatus != "PAID" } }
+    val filteredTransactions = remember(transactions, typeFilter) {
+        when (typeFilter) {
+            "INCOME" -> transactions.filter { it.type == "INCOME" }
+            "EXPENSE" -> transactions.filter { it.type == "EXPENSE" }
+            else -> transactions
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
@@ -108,9 +161,9 @@ fun FarmHisabScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Daily Book • General Overheads", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SlateInk)
+                        Text(strings.dailyBookOverheads, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SlateInk)
                         Text(
-                            "Tracks tractor servicing, diesel/fuel, equipment repairs & general farm overheads. Plot expenses & crop sales live inside Farms.",
+                            strings.dailyBookOverheadsSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MutedInk
                         )
@@ -277,7 +330,7 @@ fun FarmHisabScreen(
                                     }
                                     if (tx.attachmentPath.isNotBlank()) {
                                         Surface(
-                                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { openAttachment(tx.attachmentPath) },
+                                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onOpenAttachment(tx.attachmentPath) },
                                             color = PermanentTint
                                         ) {
                                             Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -290,7 +343,7 @@ fun FarmHisabScreen(
 
                                 Row {
                                     if (tx.paymentStatus != "PAID") {
-                                        TextButton(onClick = { viewModel.settleTransaction(tx) }) {
+                                        TextButton(onClick = { onSettleTransaction(tx) }) {
                                             Text("Mark Paid", color = ForestPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
@@ -341,15 +394,15 @@ fun FarmHisabScreen(
     if (showAddTxDialog) {
         AddFarmTransactionDialog(
             initialType = initialTxType,
-            todayDate = viewModel.todayDateString,
+            todayDate = todayDate,
             farms = farms,
             crops = crops,
             parties = parties,
             categories = categories,
-            onAddCustomCategory = { viewModel.addCustomCategory(it) },
+            onAddCustomCategory = onAddCustomCategory,
             onDismiss = { showAddTxDialog = false },
             onSave = { tx, newAccountName ->
-                viewModel.saveTransactionWithAutoAccount(tx, newAccountName)
+                onSaveTransactionWithAutoAccount(tx, newAccountName)
                 showAddTxDialog = false
             }
         )
@@ -359,7 +412,7 @@ fun FarmHisabScreen(
         AddFarmPlotDialog(
             onDismiss = { showAddFarmDialog = false },
             onSave = { name, area ->
-                viewModel.saveFarm(FarmPlot(name = name, area = area))
+                onSaveFarm(name, area)
                 showAddFarmDialog = false
             }
         )
@@ -374,7 +427,7 @@ fun FarmHisabScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.deleteTransaction(deletingTx!!)
+                        onDeleteTransaction(deletingTx!!)
                         deletingTx = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AbsentRed)
@@ -399,7 +452,7 @@ fun AddFarmTransactionDialog(
 ) {
     val context = LocalContext.current
     var type by remember { mutableStateOf(initialType) }
-    var category by remember { mutableStateOf(if (initialType == "INCOME") "Crop Sale" else "Tractor Servicing") }
+    var category by remember { mutableStateOf(if (initialType == "INCOME") "Crop Sale" else "") }
     var customCatText by remember { mutableStateOf("") }
     var showCustomCat by remember { mutableStateOf(false) }
 
@@ -409,7 +462,7 @@ fun AddFarmTransactionDialog(
     var paymentStatus by remember { mutableStateOf("PAID") }
     var paidText by remember { mutableStateOf("") }
     var dueDate by remember { mutableStateOf("") }
-    var entryDate by remember { mutableStateOf(todayDate) }
+    var entryDate by remember { mutableStateOf(com.farm.hisab.ui.components.formatDateDdMmYyyy(todayDate)) }
     var notes by remember { mutableStateOf("") }
     var selectedPartyId by remember { mutableStateOf<Int?>(null) }
     var newAccountName by remember { mutableStateOf("") }
@@ -445,12 +498,12 @@ fun AddFarmTransactionDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("EXPENSE" to "Expense", "INCOME" to "Crop Income").forEach { (k, label) ->
+                    listOf("EXPENSE" to "Overhead Expense", "INCOME" to "Other Income").forEach { (k, label) ->
                         val active = type == k
                         Surface(
                             modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
                                 type = k
-                                category = if (k == "INCOME") "Crop Sale" else (categories.firstOrNull()?.name ?: "Seed")
+                                category = ""
                             },
                             color = if (active) ForestPrimary else SubtleSurface
                         ) {
@@ -460,34 +513,28 @@ fun AddFarmTransactionDialog(
                 }
 
                 if (type == "EXPENSE") {
-                    Text("Category:", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(categories) { cat ->
-                            FilterChip(
-                                selected = category == cat.name,
-                                onClick = { category = cat.name },
-                                label = { Text(cat.name) }
-                            )
-                        }
-                        item {
-                            AssistChip(onClick = { showCustomCat = !showCustomCat }, label = { Text("+ Custom") })
-                        }
-                    }
-                    if (showCustomCat) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(value = customCatText, onValueChange = { customCatText = it }, label = { Text("New Category") }, modifier = Modifier.weight(1f), singleLine = true)
-                            Button(onClick = {
-                                if (customCatText.isNotBlank()) {
-                                    onAddCustomCategory(customCatText)
-                                    category = customCatText.trim()
-                                    customCatText = ""
-                                    showCustomCat = false
-                                }
-                            }) { Text("Add") }
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = { category = it },
+                        label = { Text("Overhead Description") },
+                        placeholder = { Text("e.g. Diesel, Tractor Service, Misc") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val userCategories = remember(categories) { categories.filter { it.isCustom } }
+                    if (userCategories.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(userCategories) { cat ->
+                                FilterChip(
+                                    selected = category == cat.name,
+                                    onClick = { category = cat.name },
+                                    label = { Text(cat.name) }
+                                )
+                            }
                         }
                     }
                 } else {
-                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Income Title (e.g. Cotton Sale)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Income Description") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -546,12 +593,10 @@ fun AddFarmTransactionDialog(
                     )
                 }
                 if (paymentStatus != "PAID") {
-                    OutlinedTextField(
+                    com.farm.hisab.ui.components.MiniCalendarDateField(
                         value = dueDate,
-                        onValueChange = { dueDate = it },
-                        label = { Text("Due Date (YYYY-MM-DD)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        onDateSelected = { dueDate = it },
+                        label = "Due Date (DD-MM-YYYY)"
                     )
                 }
 
@@ -650,7 +695,7 @@ fun AddFarmTransactionDialog(
                                 farmId = null,
                                 cropSeasonId = null,
                                 partyId = selectedPartyId,
-                                category = category,
+                                category = category.trim().ifBlank { if (type == "INCOME") "Other Income" else "General Overhead" },
                                 quantity = qtyText.toDoubleOrNull(),
                                 rate = rateText.toDoubleOrNull(),
                                 totalAmount = total,

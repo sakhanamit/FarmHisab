@@ -347,9 +347,9 @@ fun FarmHisabApp(
                                 ) {
                                     val tabs = listOf(
                                         Triple(0, Icons.Rounded.Home, strings.navHome),
-                                        Triple(1, Icons.AutoMirrored.Rounded.ReceiptLong, "Ledger"),
-                                        Triple(2, Icons.Rounded.Landscape, "Farms"),
-                                        Triple(3, Icons.Rounded.Groups, "Crew")
+                                        Triple(1, Icons.AutoMirrored.Rounded.ReceiptLong, strings.navKhata),
+                                        Triple(2, Icons.Rounded.Landscape, strings.navMyCrops),
+                                        Triple(3, Icons.Rounded.Groups, strings.navLabour)
                                     )
                                     tabs.forEach { (index, icon, label) ->
                                         val isSelected = selectedTab == index
@@ -512,7 +512,6 @@ fun FarmHisabApp(
                         MoreScreen(
                             currentLanguage = currentLanguage,
                             themeMode = themeMode,
-                            contractFarmingEnabled = contractFarmingEnabled,
                             reminderEnabled = reminderEnabled,
                             onBack = { showSettingsCard = false },
                             onCycleTheme = {
@@ -522,10 +521,6 @@ fun FarmHisabApp(
                                     else -> "LIGHT"
                                 }
                                 onThemeModeChange(next)
-                            },
-                            onToggleContractFarming = { enabled ->
-                                contractFarmingEnabled = enabled
-                                FarmBookPrefs.setContractFarmingEnabled(context, enabled)
                             },
                             onOpenFarms = {
                                 showSettingsCard = false
@@ -539,10 +534,6 @@ fun FarmHisabApp(
                             onOpenReports = {
                                 showSettingsCard = false
                                 currentScreen = "REPORTS"
-                            },
-                            onOpenContracts = {
-                                showSettingsCard = false
-                                currentScreen = "CONTRACTS"
                             },
                             onOpenBackup = { showBackupDialog = true },
                             onOpenLanguage = { showLanguageDialog = true },
@@ -856,6 +847,7 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                 if (isSyncing) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = ForestPrimary)
                 }
+                // Primary Local Backup Section (2 primary buttons only)
                 Button(
                     onClick = {
                         scope.launch {
@@ -867,62 +859,82 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                             lastBackup = BackupManager.getLastBackupTime(context)
                             lastBackupSize = BackupManager.getLastBackupSize(context)
                             isSyncing = false
-                            Toast.makeText(context, "Backup completed ($lastBackupSize)", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Local backup saved ($lastBackupSize)", Toast.LENGTH_SHORT).show()
                         }
                     },
                     enabled = !isSyncing,
                     colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Back Up Now")
+                    Text("Save Local Backup", fontWeight = FontWeight.Bold)
                 }
+
                 Button(
-                    onClick = { startDriveOAuthAction("UPLOAD") },
-                    enabled = !isSyncing,
-                    colors = ButtonDefaults.buttonColors(containerColor = ForestAccent),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (isDriveConnected) "Cloud Backup to Google Drive (Connected)" else "Connect & Backup to Google Drive")
-                }
-                OutlinedButton(
-                    onClick = { startDriveOAuthAction("RESTORE") },
-                    enabled = !isSyncing,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Restore from Google Drive Cloud")
-                }
-                OutlinedButton(
-                    onClick = { saveToDriveOrStorageLauncher.launch("FarmHisab_Backup.json") },
-                    enabled = !isSyncing,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Save to Files / Local Storage")
-                }
-                OutlinedButton(
                     onClick = {
                         scope.launch(Dispatchers.IO) {
                             val file = BackupManager.createLocalBackupFile(context)
                             withContext(Dispatchers.Main) {
                                 lastBackup = BackupManager.getLastBackupTime(context)
+                                lastBackupSize = BackupManager.getLastBackupSize(context)
                                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                                 val share = Intent(Intent.ACTION_SEND).apply {
                                     type = "application/json"
                                     putExtra(Intent.EXTRA_STREAM, uri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(share, "Upload Backup to Drive"))
+                                context.startActivity(Intent.createChooser(share, "Share FarmHisab Backup"))
                             }
                         }
                     },
+                    enabled = !isSyncing,
+                    colors = ButtonDefaults.buttonColors(containerColor = PresentGreen),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Share Backup to Drive")
+                    Text("Share Backup File", fontWeight = FontWeight.Bold)
                 }
+
                 TextButton(
                     onClick = { restoreLauncher.launch(arrayOf("application/json")) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Restore from Backup File", color = HarvestAmber, fontWeight = FontWeight.Bold)
+                    Text("Restore from JSON File", color = HarvestAmber, fontWeight = FontWeight.SemiBold)
+                }
+
+                HorizontalDivider(color = CardBorder)
+
+                // Isolated Google Drive Sync Section
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = SubtleSurface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Google Drive Sync (Optional)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = SlateInk
+                        )
+                        OutlinedButton(
+                            onClick = { startDriveOAuthAction("UPLOAD") },
+                            enabled = !isSyncing,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isDriveConnected) "Backup to Google Drive (Connected)" else "Connect & Backup to Google Drive")
+                        }
+                        OutlinedButton(
+                            onClick = { startDriveOAuthAction("RESTORE") },
+                            enabled = !isSyncing,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Restore from Google Drive")
+                        }
+                    }
                 }
             }
         },

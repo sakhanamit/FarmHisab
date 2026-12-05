@@ -82,8 +82,12 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
 
     var timeframe by remember { mutableStateOf("ALL") } // THIS_MONTH, 3M, YEAR, ALL, CUSTOM
     val currentMonthPrefix = viewModel.todayDateString.take(7)
-    var customStart by remember { mutableStateOf("$currentMonthPrefix-01") }
-    var customEnd by remember { mutableStateOf(viewModel.todayDateString) }
+    var customStart by remember {
+        mutableStateOf(com.farm.hisab.ui.components.formatDateDdMmYyyy("$currentMonthPrefix-01"))
+    }
+    var customEnd by remember {
+        mutableStateOf(com.farm.hisab.ui.components.formatDateDdMmYyyy(viewModel.todayDateString))
+    }
 
     val transactions = remember(allActiveTransactions, timeframe, customStart, customEnd) {
         val cal = java.util.Calendar.getInstance()
@@ -95,13 +99,16 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                 fmt.format(cal.time)
             }
             "YEAR" -> "${cal.get(java.util.Calendar.YEAR)}-01-01"
-            "CUSTOM" -> customStart.trim().takeIf { it.length >= 10 }
+            "CUSTOM" -> com.farm.hisab.ui.components.toIsoDateYyyyMmDd(customStart).takeIf { it.length >= 10 }
             else -> null
         }
-        val endDate: String? = if (timeframe == "CUSTOM") customEnd.trim().takeIf { it.length >= 10 } else null
+        val endDate: String? = if (timeframe == "CUSTOM") {
+            com.farm.hisab.ui.components.toIsoDateYyyyMmDd(customEnd).takeIf { it.length >= 10 }
+        } else null
         allActiveTransactions.filter { tx ->
-            val afterStart = startDate == null || tx.date >= startDate
-            val beforeEnd = endDate == null || tx.date <= endDate
+            val txIso = com.farm.hisab.ui.components.toIsoDateYyyyMmDd(tx.date)
+            val afterStart = startDate == null || txIso >= startDate
+            val beforeEnd = endDate == null || txIso <= endDate
             afterStart && beforeEnd
         }
     }
@@ -136,7 +143,8 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
         item {
             LedgerCard {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Timeframe Analytics", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = SlateInk)
+                    val strings = com.farm.hisab.LocalAppStrings.current
+                    Text(strings.timeframeAnalytics, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = SlateInk)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(
                             listOf(
@@ -242,7 +250,8 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
             LedgerCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Crop Profitability", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
+                        val strings = com.farm.hisab.LocalAppStrings.current
+                        Text(strings.cropProfitability, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
                         TextButton(onClick = {
                             val lines = cropProfits.map {
                                 val fName = it.crop.farmId?.let { id -> farmNameMap[id] } ?: it.crop.seasonName.ifBlank { "Plot" }
@@ -302,7 +311,8 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Profit by Farm / Khet", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
+                            val strings = com.farm.hisab.LocalAppStrings.current
+                            Text(strings.profitByFarm, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
                             FilterChip(
                                 selected = hideZeroInactive,
                                 onClick = { hideZeroInactive = !hideZeroInactive },

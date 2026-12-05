@@ -35,11 +35,12 @@ fun LedgerHubScreen(
     onOpenReportsFull: () -> Unit,
     onOpenSettings: () -> Unit = {}
 ) {
+    val strings = com.farm.hisab.LocalAppStrings.current
     var subTab by remember { mutableIntStateOf(0) }
     val tabs = if (contractFarmingEnabled) {
-        listOf("Daily Book", "Parties", "Reports", "Contracts")
+        listOf(strings.dailyBook, strings.navParties, strings.navReports, strings.contracts)
     } else {
-        listOf("Daily Book", "Parties", "Reports")
+        listOf(strings.dailyBook, strings.navParties, strings.navReports)
     }
     if (subTab >= tabs.size) subTab = 0
     BackHandler(enabled = subTab != 0) { subTab = 0 }

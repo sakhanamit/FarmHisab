@@ -243,21 +243,7 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
-        // Seed default expense categories only (no prefilled workers or transactions)
-        viewModelScope.launch(Dispatchers.IO) {
-            val existingCats = dao.getAllCategories().firstOrNull().orEmpty()
-            val existingNames = existingCats.map { it.name.lowercase() }.toSet()
-            listOf(
-                "Seed", "Khaad", "Fertilizer", "Pesticide",
-                "Labour", "Harvesting Cost", "Irrigation", "Transport", "Tractor",
-                "Tractor Servicing", "Diesel / Fuel", "Equipment Repair",
-                "Mandi Kharcha", "General Maintenance", "Shared Costs"
-            ).forEach { name ->
-                if (!existingNames.contains(name.lowercase())) {
-                    dao.saveCategory(ExpenseCategory(name = name, isCustom = false))
-                }
-            }
-        }
+        // Daily Book starts clean without preloaded overhead categories
     }
 
     private fun buildSummaries(workerList: List<Worker>, logs: List<DailyLog>): List<WorkerMonthlySummary> {

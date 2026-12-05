@@ -4,6 +4,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocationOn
@@ -39,6 +45,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -56,6 +63,8 @@ import com.farm.hisab.FarmPlot
 import com.farm.hisab.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun WelcomeScreen(
@@ -229,149 +238,340 @@ private fun AppleHelloOnboardingHero(
     onGetStarted: () -> Unit
 ) {
     val greetings = remember {
-        listOf("Hello", "नमस्ते", "सत श्री अकाल", "राम राम", "आदाब")
+        listOf("Hello", "नमस्ते", "सत श्री अकाल")
     }
-    var greetingIndex by remember { mutableIntStateOf(0) }
+    var activeGreetingIdx by remember { mutableIntStateOf(0) }
+    var showGreeting0 by remember { mutableStateOf(false) }
+    var showGreeting1 by remember { mutableStateOf(false) }
+    var showGreeting2 by remember { mutableStateOf(false) }
     var showButton by remember { mutableStateOf(false) }
 
-    val logoProgress = remember { Animatable(0f) }
+    val entrance = remember { Animatable(0f) }
+    val infiniteTransition = rememberInfiniteTransition(label = "namasteAura")
+    val rayPulse by infiniteTransition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "rayPulse"
+    )
+    val rayRotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(28000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "rayRotation"
+    )
 
     LaunchedEffect(Unit) {
-        logoProgress.animateTo(
+        entrance.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing)
         )
+        showGreeting0 = true
+        delay(220)
+        showGreeting1 = true
+        delay(220)
+        showGreeting2 = true
+        delay(260)
         showButton = true
-    }
-
-    LaunchedEffect(Unit) {
         while (true) {
-            delay(1850)
-            greetingIndex = (greetingIndex + 1) % greetings.size
+            delay(1700)
+            activeGreetingIdx = (activeGreetingIdx + 1) % greetings.size
         }
     }
+
+    val skyBlue = Color(0xFFA8D5FA)
+    val creamGold = Color(0xFFF3E5C8)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(CanvasBg)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF10151C), Color(0xFF151C24), Color(0xFF0E1318))
+                )
+            )
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 28.dp)
+            .padding(horizontal = 24.dp, vertical = 20.dp)
     ) {
-        Column(
-            modifier = Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+        // Top centered FarmHisab header
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 6.dp)
+                .alpha(entrance.value),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Stroke-animated / fade-scale FarmHisab vector logo
-            Surface(
-                modifier = Modifier
-                    .size(104.dp)
-                    .scale(0.84f + 0.16f * logoProgress.value)
-                    .alpha(logoProgress.value),
-                shape = RoundedCornerShape(28.dp),
-                color = ForestPrimary,
-                shadowElevation = 6.dp
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    val amberColor = HarvestAmber
-                    Canvas(modifier = Modifier.size(62.dp)) {
-                        val w = size.width
-                        val h = size.height
-                        val stroke = Stroke(width = w * 0.08f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                        // Horizon + sun + wheat sprout strokes
-                        drawArc(
-                            color = amberColor,
-                            startAngle = 190f,
-                            sweepAngle = 160f * logoProgress.value,
-                            useCenter = false,
-                            topLeft = Offset(w * 0.25f, h * 0.16f),
-                            size = androidx.compose.ui.geometry.Size(w * 0.50f, h * 0.42f),
-                            style = stroke
-                        )
-                        val ridge = Path().apply {
-                            moveTo(w * 0.08f, h * 0.72f)
-                            quadraticTo(w * 0.42f, h * 0.46f, w * 0.92f, h * 0.68f)
-                        }
-                        drawPath(ridge, Color.White, style = stroke)
-                        val stem = Path().apply {
-                            moveTo(w * 0.48f, h * 0.88f)
-                            lineTo(w * 0.48f, h * 0.34f)
-                            moveTo(w * 0.48f, h * 0.56f)
-                            quadraticTo(w * 0.26f, h * 0.44f, w * 0.24f, h * 0.56f)
-                            moveTo(w * 0.48f, h * 0.48f)
-                            quadraticTo(w * 0.70f, h * 0.36f, w * 0.74f, h * 0.48f)
-                        }
-                        drawPath(stem, Color.White, style = stroke)
-                    }
-                }
-            }
+            Icon(
+                imageVector = Icons.Default.Eco,
+                contentDescription = null,
+                tint = skyBlue,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = "FarmHisab",
+                color = Color(0xFFE6EDF5),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp
+            )
+        }
 
-            // Apple iOS-style multilingual cursive/calligraphy greeting transition
+        // Center Namaste Hands + Welcome to Farm Hisab + Stacked Greetings
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth()
+                .padding(bottom = 52.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            // Animated Namaste Hands with Radial Light Rays
             Box(
-                modifier = Modifier.height(74.dp),
+                modifier = Modifier
+                    .size(210.dp)
+                    .scale(0.86f + 0.14f * entrance.value)
+                    .alpha(entrance.value),
                 contentAlignment = Alignment.Center
             ) {
-                AnimatedContent(
-                    targetState = greetings[greetingIndex],
-                    transitionSpec = {
-                        (fadeIn(tween(520)) + slideInVertically(tween(520)) { it / 4 }) togetherWith
-                            fadeOut(tween(420))
-                    },
-                    label = "helloGreeting"
-                ) { word ->
-                    Text(
-                        text = word,
-                        fontSize = 44.sp,
-                        fontFamily = FontFamily.Cursive,
-                        fontStyle = FontStyle.Italic,
-                        fontWeight = FontWeight.Bold,
-                        color = SlateInk,
-                        textAlign = TextAlign.Center
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val center = Offset(w * 0.5f, h * 0.44f)
+
+                    // Soft radial aura behind hands
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0x40FDE68A),
+                                Color(0x18A8D5FA),
+                                Color.Transparent
+                            ),
+                            center = center,
+                            radius = w * 0.48f * rayPulse
+                        ),
+                        radius = w * 0.48f * rayPulse,
+                        center = center
+                    )
+
+                    // Rotating subtle starburst rays
+                    val rayCount = 24
+                    for (i in 0 until rayCount) {
+                        val angleRad = Math.toRadians((i * (360.0 / rayCount)) + rayRotation * 0.15)
+                        val innerR = w * 0.18f
+                        val outerR = w * (if (i % 2 == 0) 0.46f else 0.37f) * rayPulse
+                        val start = Offset(
+                            center.x + (cos(angleRad) * innerR).toFloat(),
+                            center.y + (sin(angleRad) * innerR).toFloat()
+                        )
+                        val end = Offset(
+                            center.x + (cos(angleRad) * outerR).toFloat(),
+                            center.y + (sin(angleRad) * outerR).toFloat()
+                        )
+                        drawLine(
+                            color = Color(0x38E5D3B3),
+                            start = start,
+                            end = end,
+                            strokeWidth = 1.4f,
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Subtle wheat/leaf fronds flanking the hands
+                    for (side in listOf(-1f, 1f)) {
+                        for (k in 0..3) {
+                            val baseY = h * (0.58f - k * 0.05f)
+                            val tipX = w * (0.5f + side * (0.36f - k * 0.03f))
+                            val tipY = h * (0.44f - k * 0.05f)
+                            drawLine(
+                                color = Color(0x45A8D5FA),
+                                start = Offset(w * (0.5f + side * 0.14f), baseY),
+                                end = Offset(tipX, tipY),
+                                strokeWidth = 1.8f,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+
+                    // Left Hand (Namaste)
+                    val leftHand = Path().apply {
+                        moveTo(w * 0.495f, h * 0.15f)
+                        quadraticTo(w * 0.455f, h * 0.16f, w * 0.435f, h * 0.25f)
+                        lineTo(w * 0.375f, h * 0.56f)
+                        quadraticTo(w * 0.355f, h * 0.65f, w * 0.27f, h * 0.74f)
+                        lineTo(w * 0.17f, h * 0.84f)
+                        lineTo(w * 0.31f, h * 0.90f)
+                        quadraticTo(w * 0.42f, h * 0.78f, w * 0.475f, h * 0.67f)
+                        lineTo(w * 0.495f, h * 0.52f)
+                        close()
+                    }
+                    drawPath(
+                        path = leftHand,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color(0xFFFDE68A), Color(0xFFE7C582), Color(0xFF2B5B4E)),
+                            startY = h * 0.15f,
+                            endY = h * 0.90f
+                        )
+                    )
+                    drawPath(
+                        path = leftHand,
+                        color = Color(0xFF1E293B),
+                        style = Stroke(width = 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+
+                    // Right Hand (Namaste)
+                    val rightHand = Path().apply {
+                        moveTo(w * 0.505f, h * 0.15f)
+                        quadraticTo(w * 0.545f, h * 0.16f, w * 0.565f, h * 0.25f)
+                        lineTo(w * 0.625f, h * 0.56f)
+                        quadraticTo(w * 0.645f, h * 0.65f, w * 0.73f, h * 0.74f)
+                        lineTo(w * 0.83f, h * 0.84f)
+                        lineTo(w * 0.69f, h * 0.90f)
+                        quadraticTo(w * 0.58f, h * 0.78f, w * 0.525f, h * 0.67f)
+                        lineTo(w * 0.505f, h * 0.52f)
+                        close()
+                    }
+                    drawPath(
+                        path = rightHand,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color(0xFFFDE68A), Color(0xFFBBDDF7), Color(0xFF2B5B4E)),
+                            startY = h * 0.15f,
+                            endY = h * 0.90f
+                        )
+                    )
+                    drawPath(
+                        path = rightHand,
+                        color = Color(0xFF1E293B),
+                        style = Stroke(width = 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+
+                    // Center finger-join & thumb accents
+                    drawLine(
+                        color = Color(0xFF1E293B),
+                        start = Offset(w * 0.50f, h * 0.16f),
+                        end = Offset(w * 0.50f, h * 0.58f),
+                        strokeWidth = 2.2f,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = Color(0xFF1E293B),
+                        start = Offset(w * 0.455f, h * 0.22f),
+                        end = Offset(w * 0.425f, h * 0.44f),
+                        strokeWidth = 1.6f,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = Color(0xFF1E293B),
+                        start = Offset(w * 0.545f, h * 0.22f),
+                        end = Offset(w * 0.575f, h * 0.44f),
+                        strokeWidth = 1.6f,
+                        cap = StrokeCap.Round
                     )
                 }
             }
 
+            // "Welcome to / Farm Hisab"
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.alpha(logoProgress.value)
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.alpha(entrance.value)
             ) {
                 Text(
-                    text = "FarmHisab",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = ForestPrimary
+                    text = "Welcome to",
+                    fontSize = 27.sp,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFFD5E1EC)
                 )
                 Text(
-                    text = "100% Offline • Zero Login • Plot-First Farm Ledger",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MutedInk,
-                    textAlign = TextAlign.Center
+                    text = "Farm Hisab",
+                    fontSize = 31.sp,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = skyBlue
                 )
+            }
+
+            // Stacked Animated Greetings ("Hello", "नमस्ते", "सत श्री अकाल")
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val visibleFlags = listOf(showGreeting0, showGreeting1, showGreeting2)
+                val sizes = listOf(27.sp, 29.sp, 24.sp)
+                greetings.forEachIndexed { idx, word ->
+                    AnimatedVisibility(
+                        visible = visibleFlags[idx],
+                        enter = fadeIn(tween(460)) + slideInVertically(tween(460)) { it / 3 }
+                    ) {
+                        val isHighlighted = activeGreetingIdx == idx
+                        Text(
+                            text = word,
+                            fontSize = sizes[idx],
+                            fontFamily = if (idx == 0) FontFamily.Serif else FontFamily.SansSerif,
+                            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isHighlighted) creamGold else creamGold.copy(alpha = 0.72f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
         }
 
-        // Upward-sliding Get Started pill button
-        AnimatedVisibility(
-            visible = showButton,
-            enter = slideInVertically(tween(520, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(420)),
+        // Bottom 3-dot indicator + Sky-blue "Let's Begin" button
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Button(
-                onClick = onGetStarted,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Get Started", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+                Box(
+                    modifier = Modifier
+                        .height(5.dp)
+                        .width(18.dp)
+                        .clip(CircleShape)
+                        .background(skyBlue)
+                )
+                repeat(2) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF4B5563))
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = showButton,
+                enter = slideInVertically(tween(480, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(380)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Button(
+                    onClick = onGetStarted,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = skyBlue,
+                        contentColor = Color(0xFF0F172A)
+                    )
+                ) {
+                    Text("Let's Begin", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

@@ -25,7 +25,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.farm.hisab.DailyLog
+import com.farm.hisab.FarmPlot
 import com.farm.hisab.FarmViewModel
+import com.farm.hisab.TodaySummaryStats
 import com.farm.hisab.Worker
 import com.farm.hisab.ui.components.*
 import com.farm.hisab.ui.theme.*
@@ -39,16 +41,49 @@ fun TodayScreen(
 ) {
     val selectedDate by viewModel.selectedDate.collectAsState()
     val workers by viewModel.workers.collectAsState()
+    val farms by viewModel.farms.collectAsState()
     val dailyLogs by viewModel.dailyLogsForSelectedDate.collectAsState()
     val todayStats by viewModel.todayStats.collectAsState()
     val context = LocalContext.current
 
+    TodayScreenContent(
+        selectedDate = selectedDate,
+        todayDateString = viewModel.todayDateString,
+        workers = workers,
+        farms = farms,
+        dailyLogs = dailyLogs,
+        todayStats = todayStats,
+        onSetSelectedDate = { viewModel.setSelectedDate(it) },
+        onSaveLog = { date, workerId, attendance, advancePaid, notes, otHours ->
+            viewModel.saveLog(date, workerId, attendance, advancePaid, notes, otHours)
+        },
+        onPayCrewToLedger = { worker, amount, farmId, date, notes, category ->
+            viewModel.payCrewToLedger(worker, amount, farmId, date, notes, category)
+        },
+        onSelectWorker = onSelectWorker
+    )
+}
+
+@Composable
+fun TodayScreenContent(
+    selectedDate: String,
+    todayDateString: String,
+    workers: List<Worker>,
+    farms: List<FarmPlot>,
+    dailyLogs: List<DailyLog>,
+    todayStats: TodaySummaryStats,
+    onSetSelectedDate: (String) -> Unit = {},
+    onSaveLog: (date: String, workerId: Int, attendance: Double, advancePaid: Double, notes: String, otHours: Double) -> Unit = { _, _, _, _, _, _ -> },
+    onPayCrewToLedger: (Worker, Double, Int?, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
+    onSelectWorker: (Worker) -> Unit = {}
+) {
     var filterType by remember { mutableStateOf("ALL") }
     var searchQuery by remember { mutableStateOf("") }
+    var linkedFarmId by remember { mutableStateOf<Int?>(null) } // null = Daily Book
     var advanceDialogTarget by remember { mutableStateOf<Pair<Worker, DailyLog?>?>(null) }
 
     val dateFormatter = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
-    val prettyFormatter = remember { SimpleDateFormat("EEE, dd MMM", Locale.getDefault()) }
+    val prettyFormatter = remember { SimpleDateFormat("EEE, dd-MM-yyyy", Locale.getDefault()) }
 
     val prettyDate = remember(selectedDate) {
         try {
@@ -66,9 +101,9 @@ fun TodayScreen(
                 time = date
                 add(Calendar.DAY_OF_MONTH, offset)
             }
-            viewModel.setSelectedDate(dateFormatter.format(cal.time))
+            onSetSelectedDate(dateFormatter.format(cal.time))
         } catch (_: Exception) {
-            viewModel.setSelectedDate(viewModel.todayDateString)
+            onSetSelectedDate(todayDateString)
         }
     }
 
@@ -130,7 +165,7 @@ fun TodayScreen(
                                 Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (selectedDate == viewModel.todayDateString) "Today • $prettyDate" else prettyDate,
+                                    text = if (selectedDate == todayDateString) "Today • $prettyDate" else prettyDate,
                                     color = ForestPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp
@@ -159,7 +194,8 @@ fun TodayScreen(
                             color = PresentTint
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text("Present", style = MaterialTheme.typography.labelMedium, color = PresentGreen)
+                                val strings = com.farm.hisab.LocalAppStrings.current
+                                Text(strings.presentToday, style = MaterialTheme.typography.labelMedium, color = PresentGreen)
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "${todayStats.presentCount} / ${todayStats.totalWorkers}",
@@ -174,7 +210,8 @@ fun TodayScreen(
                             color = AmberTint
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text("Advances Paid", style = MaterialTheme.typography.labelMedium, color = TemporaryOrange)
+                                val strings = com.farm.hisab.LocalAppStrings.current
+                                Text(strings.advancesPaid, style = MaterialTheme.typography.labelMedium, color = TemporaryOrange)
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "₹${todayStats.totalAdvanceGivenToday.toInt()}",
@@ -233,6 +270,32 @@ fun TodayScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 color = if (active) SlateInk else MutedInk
+                            )
+                        }
+                    }
+                }
+
+                val strings = com.farm.hisab.LocalAppStrings.current
+                // Link attendance & cash advances to a specific Farm or Daily Book
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = strings.linkAttendanceTo,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedInk
+                    )
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            FilterChip(
+                                selected = linkedFarmId == null,
+                                onClick = { linkedFarmId = null },
+                                label = { Text(strings.dailyBook, fontSize = 12.sp) }
+                            )
+                        }
+                        items(farms, key = { it.id }) { farm ->
+                            FilterChip(
+                                selected = linkedFarmId == farm.id,
+                                onClick = { linkedFarmId = farm.id },
+                                label = { Text(farm.name, fontSize = 12.sp) }
                             )
                         }
                     }
@@ -304,13 +367,16 @@ fun TodayScreen(
                         AttendanceSegmentedRow(
                             attendance = log?.attendance,
                             onSelect = { newAttendance ->
-                                viewModel.saveLog(
-                                    date = selectedDate,
-                                    workerId = worker.id,
-                                    attendance = newAttendance,
-                                    advancePaid = log?.advancePaid ?: 0.0,
-                                    notes = log?.notes ?: "",
-                                    otHours = log?.overtimeHours ?: 0.0
+                                val linkedName = farms.find { it.id == linkedFarmId }?.name ?: "Daily Book"
+                                val existingNotes = log?.notes ?: ""
+                                val updatedNotes = if (existingNotes.isBlank()) "[$linkedName]" else existingNotes
+                                onSaveLog(
+                                    selectedDate,
+                                    worker.id,
+                                    newAttendance,
+                                    log?.advancePaid ?: 0.0,
+                                    updatedNotes,
+                                    log?.overtimeHours ?: 0.0
                                 )
                             }
                         )
@@ -323,19 +389,30 @@ fun TodayScreen(
     advanceDialogTarget?.let { (worker, log) ->
         AdvanceEntryDialog(
             workerName = worker.name,
-            dateLabel = selectedDate,
+            dateLabel = formatDateDdMmYyyy(selectedDate),
             initialAdvance = log?.advancePaid ?: 0.0,
             initialNotes = log?.notes ?: "",
             onDismiss = { advanceDialogTarget = null },
             onSave = { amount, notes ->
-                viewModel.saveLog(
-                    date = selectedDate,
-                    workerId = worker.id,
-                    attendance = log?.attendance ?: 1.0,
-                    advancePaid = amount,
-                    notes = notes,
-                    otHours = log?.overtimeHours ?: 0.0
+                val linkedName = farms.find { it.id == linkedFarmId }?.name ?: "Daily Book"
+                onSaveLog(
+                    selectedDate,
+                    worker.id,
+                    log?.attendance ?: 1.0,
+                    amount,
+                    notes.ifBlank { "[$linkedName]" },
+                    log?.overtimeHours ?: 0.0
                 )
+                if (amount > 0.0) {
+                    onPayCrewToLedger(
+                        worker,
+                        amount,
+                        linkedFarmId,
+                        formatDateDdMmYyyy(selectedDate),
+                        notes.ifBlank { "Cash Advance ($linkedName)" },
+                        if (linkedFarmId != null) "Labour" else "Labour Advance"
+                    )
+                }
                 advanceDialogTarget = null
             }
         )
@@ -343,10 +420,10 @@ fun TodayScreen(
 
     if (showMiniCalendar) {
         MiniCalendarDialog(
-            initialDate = selectedDate,
+            initialDate = formatDateDdMmYyyy(selectedDate),
             onDismiss = { showMiniCalendar = false },
             onDateSelected = { picked ->
-                viewModel.setSelectedDate(picked)
+                onSetSelectedDate(toIsoDateYyyyMmDd(picked))
                 showMiniCalendar = false
             }
         )

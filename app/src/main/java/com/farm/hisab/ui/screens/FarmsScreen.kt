@@ -2,12 +2,16 @@ package com.farm.hisab.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -210,6 +214,7 @@ fun FarmsScreen(
 
                 // Farm Action Row (Add Crop / Log Expense / Record Sale)
                 item {
+                    val strings = com.farm.hisab.LocalAppStrings.current
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -226,7 +231,7 @@ fun FarmsScreen(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Crop", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(strings.navMyCrops, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Button(
                             onClick = {
@@ -244,7 +249,7 @@ fun FarmsScreen(
                         ) {
                             Icon(Icons.Default.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Expense", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(strings.expense, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Button(
                             onClick = {
@@ -262,7 +267,7 @@ fun FarmsScreen(
                         ) {
                             Icon(Icons.Default.Sell, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Crop Sale", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(strings.cropSale, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -292,8 +297,9 @@ fun FarmsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val strings = com.farm.hisab.LocalAppStrings.current
                         Text(
-                            text = "Active Crops (${farmActiveCrops.size})",
+                            text = "${strings.activeCrops} (${farmActiveCrops.size})",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = SlateInk
@@ -343,8 +349,9 @@ fun FarmsScreen(
 
                 // Plot Ledger Entries
                 item {
+                    val strings = com.farm.hisab.LocalAppStrings.current
                     Text(
-                        text = "Plot Entries (${farmTxs.size})",
+                        text = "${strings.plotEntries} (${farmTxs.size})",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = SlateInk
@@ -378,7 +385,7 @@ fun FarmsScreen(
                                         color = SlateInk
                                     )
                                     val meta = buildList {
-                                        add(tx.date)
+                                        add(com.farm.hisab.ui.components.formatDateDdMmYyyy(tx.date))
                                         val q = tx.quantity ?: 0.0
                                         val r = tx.rate ?: 0.0
                                         if (q > 0.0 && r > 0.0) {
@@ -519,6 +526,36 @@ fun FarmsScreen(
         return
     }
 
+    FarmsListContent(
+        farms = farms,
+        transactions = transactions,
+        activeCrops = activeCrops,
+        embeddedInTab = embeddedInTab,
+        shareAdjustedAmount = { amt, farm -> viewModel.shareAdjustedAmount(amt, farm) },
+        onSelectFarm = { selectedFarmId = it },
+        onSaveFarm = { viewModel.saveFarm(it) },
+        onDeleteFarm = { viewModel.deleteFarm(it) },
+        onBack = onBack
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FarmsListContent(
+    farms: List<FarmPlot>,
+    transactions: List<FarmTransaction>,
+    activeCrops: List<CropSeason>,
+    embeddedInTab: Boolean = false,
+    shareAdjustedAmount: (Double, FarmPlot) -> Double = { amt, _ -> amt },
+    onSelectFarm: (Int) -> Unit = {},
+    onSaveFarm: (FarmPlot) -> Unit = {},
+    onDeleteFarm: (FarmPlot) -> Unit = {},
+    onBack: () -> Unit = {}
+) {
+    var showAddFarmDialog by remember { mutableStateOf(false) }
+    var editingFarm by remember { mutableStateOf<FarmPlot?>(null) }
+    var deletingFarm by remember { mutableStateOf<FarmPlot?>(null) }
+
     // Main Farms List (Visual Farm Cards)
     Scaffold(
         containerColor = CanvasBg,
@@ -569,113 +606,150 @@ fun FarmsScreen(
                     }
                 }
             } else {
-                items(farms, key = { it.id }) { farm ->
+                itemsIndexed(farms, key = { _, f -> f.id }) { index, farm ->
                     val farmTxs = transactions.filter { it.farmId == farm.id }
                     val rawIncome = farmTxs.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
                     val rawExpense = farmTxs.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount }
-                    val netIncome = viewModel.shareAdjustedAmount(rawIncome, farm)
-                    val netExpense = viewModel.shareAdjustedAmount(rawExpense, farm)
+                    val netIncome = shareAdjustedAmount(rawIncome, farm)
+                    val netExpense = shareAdjustedAmount(rawExpense, farm)
                     val profit = netIncome - netExpense
                     val linkedCrops = activeCrops.filter { it.farmId == farm.id }
+                    val bgRes = when (linkedCrops.firstOrNull()?.cropName?.lowercase()) {
+                        "wheat" -> com.farm.hisab.R.drawable.farm_bg_1
+                        "sugarcane" -> com.farm.hisab.R.drawable.farm_bg_2
+                        "mustard" -> com.farm.hisab.R.drawable.farm_bg_3
+                        else -> com.farm.hisab.R.drawable.farm_bg_4
+                    }
 
-                    LedgerCard(modifier = Modifier.clickable { selectedFarmId = farm.id }) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                // Never truncate farm name
-                                Text(
-                                    text = farm.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SlateInk,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                )
-                                if (farm.area.isNotBlank()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = ForestTint
-                                    ) {
-                                        Text(
-                                            text = farm.area,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = ForestPrimary
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onSelectFarm(farm.id) },
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, CardBorder)
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Image(
+                                painter = painterResource(id = bgRes),
+                                contentDescription = farm.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.matchParentSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color(0xB80F172A),
+                                                Color(0x6B0F172A),
+                                                Color(0xCC0F172A)
+                                            )
                                         )
+                                    )
+                            )
+
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    // Never truncate farm name
+                                    Text(
+                                        text = farm.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    if (farm.area.isNotBlank()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Color(0xCC0F172A)
+                                        ) {
+                                            Text(
+                                                text = farm.area,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                        }
                                     }
                                 }
-                            }
 
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (farm.tenure == "Shared") AmberTint else SubtleSurface
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (farm.tenure == "Shared") Color(0xD9D99B26) else Color(0x991E293B)
+                                    ) {
+                                        Text(
+                                            text = if (farm.tenure == "Shared") "Shared (${farm.sharePercent}%)" else farm.tenure,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White
+                                        )
+                                    }
                                     Text(
-                                        text = if (farm.tenure == "Shared") "Shared (${farm.sharePercent}%)" else farm.tenure,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (farm.tenure == "Shared") HarvestAmber else SlateInk
+                                        text = "${linkedCrops.size} Active Crop${if (linkedCrops.size == 1) "" else "s"}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color(0xFFE2E8F0)
                                     )
+                                    if (farm.location.isNotBlank()) {
+                                        Text("• ${farm.location}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                                    }
                                 }
-                                Text(
-                                    text = "${linkedCrops.size} Active Crop${if (linkedCrops.size == 1) "" else "s"}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MutedInk
-                                )
-                                if (farm.location.isNotBlank()) {
-                                    Text("• ${farm.location}", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                                }
-                            }
 
-                            if (linkedCrops.isNotEmpty()) {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(linkedCrops, key = { it.id }) { crop ->
-                                        val (_, tint) = cropVectorAndColor(crop.cropName)
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = tint.copy(alpha = 0.12f)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                if (linkedCrops.isNotEmpty()) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(linkedCrops, key = { it.id }) { crop ->
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = Color(0xCC0F172A)
                                             ) {
-                                                CropVectorIcon(cropName = crop.cropName, tint = tint, modifier = Modifier.size(14.dp))
-                                                Text(crop.cropName, style = MaterialTheme.typography.labelSmall, color = SlateInk, fontWeight = FontWeight.Medium)
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    CropVectorIcon(cropName = crop.cropName, tint = Color(0xFF6EE7B7), modifier = Modifier.size(14.dp))
+                                                    Text(crop.cropName, style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Medium)
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(SubtleSurface)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Plot P/L: ₹${profit.toInt()}",
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (profit >= 0) PresentGreen else AbsentRed
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    IconButton(onClick = { editingFarm = farm }, modifier = Modifier.size(30.dp)) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Edit Farm", tint = ForestPrimary, modifier = Modifier.size(16.dp))
-                                    }
-                                    IconButton(onClick = { deletingFarm = farm }, modifier = Modifier.size(30.dp)) {
-                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete Farm", tint = AbsentRed, modifier = Modifier.size(16.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xBF0F172A))
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Plot P/L: ₹${profit.toInt()}",
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (profit >= 0) Color(0xFF6EE7B7) else Color(0xFFFCA5A5)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        IconButton(onClick = { editingFarm = farm }, modifier = Modifier.size(30.dp)) {
+                                            Icon(Icons.Default.Edit, contentDescription = "Edit Farm", tint = Color(0xFF93C5FD), modifier = Modifier.size(16.dp))
+                                        }
+                                        IconButton(onClick = { deletingFarm = farm }, modifier = Modifier.size(30.dp)) {
+                                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete Farm", tint = Color(0xFFFCA5A5), modifier = Modifier.size(16.dp))
+                                        }
                                     }
                                 }
                             }
@@ -691,7 +765,7 @@ fun FarmsScreen(
             initialFarm = editingFarm,
             onDismiss = { showAddFarmDialog = false; editingFarm = null },
             onSave = { farm ->
-                viewModel.saveFarm(farm)
+                onSaveFarm(farm)
                 showAddFarmDialog = false
                 editingFarm = null
             }
@@ -707,7 +781,7 @@ fun FarmsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.deleteFarm(deletingFarm!!)
+                        onDeleteFarm(deletingFarm!!)
                         deletingFarm = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AbsentRed)
@@ -765,8 +839,8 @@ private fun FarmCropDetailCard(
                     }
                 }
                 val meta = buildList {
-                    if (crop.sowingDate.isNotBlank()) add("Sown: ${crop.sowingDate}")
-                    if (crop.harvestDate.isNotBlank()) add("Harvest: ${crop.harvestDate}")
+                    if (crop.sowingDate.isNotBlank()) add("Sown: ${com.farm.hisab.ui.components.formatDateDdMmYyyy(crop.sowingDate)}")
+                    if (crop.harvestDate.isNotBlank()) add("Harvest: ${com.farm.hisab.ui.components.formatDateDdMmYyyy(crop.harvestDate)}")
                     if (crop.yieldQuintals > 0.0) add("Yield: ${crop.yieldQuintals} qtl")
                 }.joinToString(" • ")
                 if (meta.isNotBlank()) {

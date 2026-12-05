@@ -28,15 +28,12 @@ import com.farm.hisab.ui.theme.*
 fun MoreScreen(
     currentLanguage: AppLanguage,
     themeMode: String = "LIGHT",
-    contractFarmingEnabled: Boolean,
     reminderEnabled: Boolean,
     onBack: (() -> Unit)? = null,
     onCycleTheme: () -> Unit = {},
-    onToggleContractFarming: (Boolean) -> Unit,
     onOpenFarms: () -> Unit,
     onOpenLabour: () -> Unit,
     onOpenReports: () -> Unit,
-    onOpenContracts: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenLanguage: () -> Unit,
     onToggleReminder: () -> Unit,
@@ -77,7 +74,7 @@ fun MoreScreen(
                     }
                 }
                 Text(
-                    text = "App settings",
+                    text = strings.settingsTitle,
                     fontWeight = FontWeight.Bold,
                     fontSize = 26.sp,
                     letterSpacing = (-0.5).sp,
@@ -89,13 +86,13 @@ fun MoreScreen(
         // Section 1: Farm Tools (iOS Grouped Inset List)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                IosSectionHeader("FARM TOOLS")
+                IosSectionHeader(strings.farmTools)
                 IosGroupedCard {
                     IosSettingsRow(
                         icon = Icons.Default.Landscape,
                         badgeColor = HarvestAmber,
-                        title = "Farms & Land Area",
-                        subtitle = "Acres / Bigha & independent ledgers",
+                        title = strings.farmsLandArea,
+                        subtitle = strings.farmsSubtitle,
                         onClick = onOpenFarms
                     )
                     IosInsetDivider()
@@ -103,7 +100,7 @@ fun MoreScreen(
                         icon = Icons.Default.Groups,
                         badgeColor = PermanentBlue,
                         title = strings.navLabour,
-                        subtitle = "Daily attendance, advances & payroll",
+                        subtitle = strings.labourSubtitle,
                         onClick = onOpenLabour
                     )
                     IosInsetDivider()
@@ -111,19 +108,9 @@ fun MoreScreen(
                         icon = Icons.Default.Assessment,
                         badgeColor = ForestAccent,
                         title = strings.navReports,
-                        subtitle = "Season P&L, Crop & Worker PDF/CSV",
+                        subtitle = strings.reportsSubtitle,
                         onClick = onOpenReports
                     )
-                    if (contractFarmingEnabled) {
-                        IosInsetDivider()
-                        IosSettingsRow(
-                            icon = Icons.Default.Handshake,
-                            badgeColor = TemporaryOrange,
-                            title = strings.contracts,
-                            subtitle = "Buyer contracts & harvest deliveries",
-                            onClick = onOpenContracts
-                        )
-                    }
                 }
             }
         }
@@ -131,22 +118,13 @@ fun MoreScreen(
         // Section 2: Preferences & Toggles
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                IosSectionHeader("PREFERENCES")
+                IosSectionHeader(strings.preferences)
                 IosGroupedCard {
-                    IosSwitchRow(
-                        icon = Icons.Default.Handshake,
-                        badgeColor = TemporaryOrange,
-                        title = strings.contracts,
-                        subtitle = "Show contract & harvest tracking",
-                        checked = contractFarmingEnabled,
-                        onCheckedChange = onToggleContractFarming
-                    )
-                    IosInsetDivider()
                     IosSwitchRow(
                         icon = Icons.Default.NotificationsActive,
                         badgeColor = AbsentRed,
-                        title = "Daily 7:00 PM Reminder",
-                        subtitle = "Evening entry reminder",
+                        title = strings.reminderTitle,
+                        subtitle = strings.reminderSubtitle,
                         checked = reminderEnabled,
                         onCheckedChange = { onToggleReminder() }
                     )
@@ -162,7 +140,7 @@ fun MoreScreen(
                     IosSettingsRow(
                         icon = Icons.Default.Palette,
                         badgeColor = ForestPrimary,
-                        title = "Appearance",
+                        title = strings.appearance,
                         trailingText = when (themeMode) {
                             "DARK" -> "Dark"
                             "SYSTEM" -> "System"
@@ -178,8 +156,8 @@ fun MoreScreen(
                     IosSettingsRow(
                         icon = Icons.Default.Straighten,
                         badgeColor = HarvestAmber,
-                        title = "Units",
-                        subtitle = "Land & crop measurement",
+                        title = strings.units,
+                        subtitle = strings.unitsSubtitle,
                         trailingText = unitsLabel,
                         onClick = {
                             val units = listOf("Acre / Bigha", "Hectare / Kg", "Bigha / Man")
@@ -195,45 +173,45 @@ fun MoreScreen(
         // Section 3: Backup & App Info (shifted from 3-dot menu)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                IosSectionHeader("CLOUD SYNC & APP")
+                IosSectionHeader(strings.cloudAppInfo)
                 IosGroupedCard {
                     IosSettingsRow(
                         icon = Icons.Default.CloudUpload,
                         badgeColor = PresentGreen,
                         title = strings.backupDrive,
-                        subtitle = "Google Drive & local JSON backup",
+                        subtitle = strings.backupSubtitle,
                         onClick = onOpenBackup
                     )
                     IosInsetDivider()
                     IosSettingsRow(
                         icon = Icons.Default.SystemUpdate,
                         badgeColor = ForestPrimary,
-                        title = "Check for App Update",
-                        subtitle = "GitHub Releases",
+                        title = strings.checkUpdate,
+                        subtitle = strings.checkUpdateSubtitle,
                         onClick = onCheckUpdate
                     )
                     IosInsetDivider()
                     IosSettingsRow(
                         icon = Icons.AutoMirrored.Filled.MenuBook,
                         badgeColor = HarvestAmber,
-                        title = "Replay Welcome Screen",
-                        subtitle = "Preview intro & setup anytime",
+                        title = strings.replayWelcome,
+                        subtitle = strings.replayWelcomeSubtitle,
                         onClick = onOpenWelcome
                     )
                     IosInsetDivider()
                     IosSettingsRow(
                         icon = Icons.Default.HelpOutline,
                         badgeColor = ForestPrimary,
-                        title = "Help & FAQ",
-                        subtitle = "User guide, Daily Book & backup FAQ",
+                        title = strings.helpFaq,
+                        subtitle = strings.helpSubtitle,
                         onClick = { showHelpDialog = true }
                     )
                     IosInsetDivider()
                     IosSettingsRow(
                         icon = Icons.Default.Gavel,
                         badgeColor = MutedInk,
-                        title = "Terms & Conditions",
-                        subtitle = "Indian law, privacy & offline terms",
+                        title = strings.terms,
+                        subtitle = strings.termsSubtitle,
                         onClick = { showTermsDialog = true }
                     )
                 }

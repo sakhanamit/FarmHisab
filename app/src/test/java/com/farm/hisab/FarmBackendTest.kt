@@ -170,6 +170,7 @@ class FarmBackendTest {
         val sowing = sdf.parse("2026-11-01")!!
         val day21Millis = sowing.time + java.util.concurrent.TimeUnit.DAYS.toMillis(20)
         assertEquals(21, SmartAlertsEngine.calculateCropDays("2026-11-01", day21Millis))
+        assertEquals(21, SmartAlertsEngine.calculateCropDays("01-11-2026", day21Millis))
 
         val alerts = SmartAlertsEngine.generateAlerts(
             crops = listOf(

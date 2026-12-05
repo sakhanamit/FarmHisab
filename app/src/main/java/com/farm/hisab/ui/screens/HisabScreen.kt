@@ -189,12 +189,13 @@ fun HisabScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = if (summary.netPayable >= 0) ForestPrimary else AbsentRed
                                 )
+                                val strings = com.farm.hisab.LocalAppStrings.current
                                 FilledTonalButton(
                                     onClick = { payCrewTarget = summary },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
-                                    Text("Pay Crew", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(strings.payCrew, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -255,7 +256,7 @@ private fun PayCrewDialog(
         mutableStateOf(summary.netPayable.coerceAtLeast(0.0).toInt().takeIf { it > 0 }?.toString() ?: "")
     }
     var selectedFarmId by remember { mutableStateOf<Int?>(null) } // null = Daily Book
-    var date by remember { mutableStateOf(todayDate) }
+    var date by remember { mutableStateOf(formatDateDdMmYyyy(todayDate)) }
     var notes by remember { mutableStateOf("") }
 
     AlertDialog(
@@ -276,10 +277,11 @@ private fun PayCrewDialog(
                 Text("Assign Wage Expense To:", style = MaterialTheme.typography.labelMedium, color = MutedInk)
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
+                        val strings = com.farm.hisab.LocalAppStrings.current
                         FilterChip(
                             selected = selectedFarmId == null,
                             onClick = { selectedFarmId = null },
-                            label = { Text("Daily Book") }
+                            label = { Text(strings.dailyBook) }
                         )
                     }
                     items(farms.size) { idx ->
