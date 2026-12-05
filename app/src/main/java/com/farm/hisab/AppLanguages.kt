@@ -88,7 +88,8 @@ data class AppStrings(
     val cropProfitability: String,
     val profitByFarm: String,
     val timeframeAnalytics: String,
-    val payCrew: String
+    val payCrew: String,
+    val allLabel: String = "All"
 )
 
 fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
@@ -169,7 +170,8 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
         cropProfitability = "Crop Profitability",
         profitByFarm = "Profit by Farm / Khet",
         timeframeAnalytics = "Timeframe Analytics",
-        payCrew = "Pay Crew"
+        payCrew = "Pay Crew",
+        allLabel = "All"
     )
     AppLanguage.HI -> AppStrings(
         appName = "फार्म हिसाब",
@@ -248,7 +250,8 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
         cropProfitability = "फसल वार लाभ",
         profitByFarm = "खेत वार लाभ",
         timeframeAnalytics = "समय अवधि विश्लेषण",
-        payCrew = "वेतन भुगतान"
+        payCrew = "वेतन भुगतान",
+        allLabel = "सभी"
     )
     AppLanguage.GU -> AppStrings(
         appName = "ફાર્મ હિસાબ",
@@ -327,7 +330,8 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
         cropProfitability = "પાક મુજબ નફો",
         profitByFarm = "ખેતર મુજબ નફો",
         timeframeAnalytics = "સમયગાળા વિશ્લેષણ",
-        payCrew = "પગાર ચુકવણી"
+        payCrew = "પગાર ચુકવણી",
+        allLabel = "બધા"
     )
     AppLanguage.MR -> AppStrings(
         appName = "फार्म हिशोब",
@@ -406,7 +410,8 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
         cropProfitability = "पीक निहाय नफा",
         profitByFarm = "शेत निहाय नफा",
         timeframeAnalytics = "कालावधी विश्लेषण",
-        payCrew = "पगार पेमेंट"
+        payCrew = "पगार पेमेंट",
+        allLabel = "सर्व"
     )
     AppLanguage.PA -> AppStrings(
         appName = "ਫਾਰਮ ਹਿਸਾਬ",
@@ -485,7 +490,8 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
         cropProfitability = "ਫ਼ਸਲ ਅਨੁਸਾਰ ਮੁਨਾਫ਼ਾ",
         profitByFarm = "ਖੇਤ ਅਨੁਸਾਰ ਮੁਨਾਫ਼ਾ",
         timeframeAnalytics = "ਸਮਾਂ ਮਿਆਦ ਵਿਸ਼ਲੇਸ਼ਣ",
-        payCrew = "ਤਨਖ਼ਾਹ ਭੁਗਤਾਨ"
+        payCrew = "ਤਨਖ਼ਾਹ ਭੁਗਤਾਨ",
+        allLabel = "ਸਭ"
     )
 }
 

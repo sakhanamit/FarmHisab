@@ -80,14 +80,16 @@ fun LandingScreen(
         cropSummaries.filter { !it.crop.isArchived }
     }
     val lastBackupTime = remember { BackupManager.getLastBackupTime(context) }
+    val currentLang = LanguagePrefs.getLanguage(context)
     var dismissedAlertIds by remember { mutableStateOf(FarmBookPrefs.getDismissedAlertIds(context)) }
-    val smartAlerts = remember(activeCrops, farms, transactions, lastBackupTime, dismissedAlertIds) {
+    val smartAlerts = remember(activeCrops, farms, transactions, lastBackupTime, dismissedAlertIds, strings, currentLang) {
         SmartAlertsEngine.generateAlerts(
             crops = activeCrops.map { it.crop },
             farms = farms,
             transactions = transactions,
             lastBackupTime = lastBackupTime,
-            locationEnabled = FarmBookPrefs.isLocationAdvisoriesEnabled(context)
+            locationEnabled = FarmBookPrefs.isLocationAdvisoriesEnabled(context),
+            language = currentLang
         ).filterNot { it.id in dismissedAlertIds }
     }
     val dailyBookOverheads = remember(transactions) {
@@ -164,6 +166,7 @@ fun LandingScreenContent(
         modifier = Modifier
             .fillMaxSize()
             .background(CanvasBg)
+            .statusBarsPadding()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)
@@ -183,11 +186,13 @@ fun LandingScreenContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Eco,
-                            contentDescription = null,
-                            tint = ForestPrimary,
-                            modifier = Modifier.size(26.dp)
+                        Image(
+                            painter = painterResource(id = com.farm.hisab.R.drawable.ic_launcher),
+                            contentDescription = strings.appName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
                         )
                         Text(
                             text = strings.appName,
@@ -437,8 +442,8 @@ fun LandingScreenContent(
                         }
                         Surface(
                             modifier = Modifier
-                                .width(160.dp)
-                                .height(168.dp)
+                                .width(184.dp)
+                                .height(176.dp)
                                 .shadow(8.dp, RoundedCornerShape(18.dp))
                                 .clip(RoundedCornerShape(18.dp))
                                 .clickable { onOpenFarmLedger(farm.id) },
@@ -492,8 +497,6 @@ fun LandingScreenContent(
                                         fontSize = 14.sp,
                                         lineHeight = 17.sp,
                                         color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f).padding(end = 6.dp)
                                     )
                                     if (farm.area.isNotBlank()) {

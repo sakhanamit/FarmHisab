@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.TableChart
@@ -81,6 +82,25 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
     val context = LocalContext.current
 
     var timeframe by remember { mutableStateOf("ALL") } // THIS_MONTH, 3M, YEAR, ALL, CUSTOM
+    var selectedAccountKey by remember { mutableStateOf("ALL") } // ALL, GENERAL, FARM_<id>, PARTY_<id>
+    var accountMenuExpanded by remember { mutableStateOf(false) }
+    val selectedAccountLabel = remember(selectedAccountKey, farms, parties) {
+        when {
+            selectedAccountKey == "ALL" -> "All Accounts (Combined)"
+            selectedAccountKey == "GENERAL" -> "General / Daily Book (No Farm)"
+            selectedAccountKey.startsWith("FARM_") -> {
+                val id = selectedAccountKey.removePrefix("FARM_").toIntOrNull()
+                val f = farms.find { it.id == id }
+                if (f != null) "Farm: ${f.name}" else "Selected Farm"
+            }
+            selectedAccountKey.startsWith("PARTY_") -> {
+                val id = selectedAccountKey.removePrefix("PARTY_").toIntOrNull()
+                val p = parties.find { it.id == id }
+                if (p != null) "Party: ${p.name}" else "Selected Party"
+            }
+            else -> "All Accounts (Combined)"
+        }
+    }
     val currentMonthPrefix = viewModel.todayDateString.take(7)
     var customStart by remember {
         mutableStateOf(com.farm.hisab.ui.components.formatDateDdMmYyyy("$currentMonthPrefix-01"))
@@ -89,7 +109,7 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
         mutableStateOf(com.farm.hisab.ui.components.formatDateDdMmYyyy(viewModel.todayDateString))
     }
 
-    val transactions = remember(allActiveTransactions, timeframe, customStart, customEnd) {
+    val transactions = remember(allActiveTransactions, timeframe, customStart, customEnd, selectedAccountKey) {
         val cal = java.util.Calendar.getInstance()
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
         val startDate: String? = when (timeframe) {
@@ -109,7 +129,14 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
             val txIso = com.farm.hisab.ui.components.toIsoDateYyyyMmDd(tx.date)
             val afterStart = startDate == null || txIso >= startDate
             val beforeEnd = endDate == null || txIso <= endDate
-            afterStart && beforeEnd
+            val matchesAccount = when {
+                selectedAccountKey == "ALL" -> true
+                selectedAccountKey == "GENERAL" -> tx.farmId == null && tx.cropSeasonId == null
+                selectedAccountKey.startsWith("FARM_") -> tx.farmId == selectedAccountKey.removePrefix("FARM_").toIntOrNull()
+                selectedAccountKey.startsWith("PARTY_") -> tx.partyId == selectedAccountKey.removePrefix("PARTY_").toIntOrNull()
+                else -> true
+            }
+            afterStart && beforeEnd && matchesAccount
         }
     }
 
@@ -179,10 +206,67 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                         }
                     }
                     Text(
-                        text = "${transactions.size} entries in selected timeframe",
+                        text = "${transactions.size} entries • $selectedAccountLabel",
                         style = MaterialTheme.typography.labelSmall,
                         color = MutedInk
                     )
+
+                    Text("Account / Book Filter:", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { accountMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, CardBorder),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(selectedAccountLabel, color = SlateInk, fontWeight = FontWeight.Medium)
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MutedInk)
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = accountMenuExpanded,
+                            onDismissRequest = { accountMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("All Accounts (Combined)") },
+                                onClick = {
+                                    selectedAccountKey = "ALL"
+                                    accountMenuExpanded = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("General / Daily Book (No Farm)") },
+                                onClick = {
+                                    selectedAccountKey = "GENERAL"
+                                    accountMenuExpanded = false
+                                }
+                            )
+                            farms.forEach { farm ->
+                                DropdownMenuItem(
+                                    text = { Text("Farm: ${farm.name}") },
+                                    onClick = {
+                                        selectedAccountKey = "FARM_${farm.id}"
+                                        accountMenuExpanded = false
+                                    }
+                                )
+                            }
+                            parties.forEach { party ->
+                                DropdownMenuItem(
+                                    text = { Text("Party: ${party.name}") },
+                                    onClick = {
+                                        selectedAccountKey = "PARTY_${party.id}"
+                                        accountMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -194,14 +278,22 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                         Text("Farm Profit & Loss", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = ForestPrimary)
                         TextButton(onClick = {
                             val lines = mutableListOf(
-                                "Total Farm Income" to "₹${totalIncome.toInt()}",
-                                "Total Farm Expense" to "₹${totalExpense.toInt()}",
-                                "Net Farm Profit" to "₹${netProfit.toInt()}"
+                                "Account" to selectedAccountLabel,
+                                "Total Income" to "₹${totalIncome.toInt()}",
+                                "Total Expense" to "₹${totalExpense.toInt()}",
+                                "Net Profit" to "₹${netProfit.toInt()}"
                             )
-                            cropProfits.forEach {
-                                lines.add("${it.crop.cropName} (${it.crop.seasonName})" to "P/L ₹${it.profit.toInt()}")
+                            if (selectedAccountKey == "ALL") {
+                                cropProfits.forEach {
+                                    lines.add("${it.crop.cropName} (${it.crop.seasonName})" to "P/L ₹${it.profit.toInt()}")
+                                }
+                            } else {
+                                transactions.forEach { tx ->
+                                    val sign = if (tx.type == "INCOME") "+" else "-"
+                                    lines.add("${com.farm.hisab.ui.components.formatDateDdMmYyyy(tx.date)} • ${tx.category}" to "${sign}₹${tx.totalAmount.toInt()}")
+                                }
                             }
-                            ReportExporter.shareFarmFinancialPdf(context, "Farm Profit & Loss", "Active Seasons Summary", lines)
+                            ReportExporter.shareFarmFinancialPdf(context, "Account Statement", selectedAccountLabel, lines)
                         }) {
                             Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))

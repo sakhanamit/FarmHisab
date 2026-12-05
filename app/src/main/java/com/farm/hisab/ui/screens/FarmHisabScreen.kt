@@ -9,6 +9,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -44,9 +46,7 @@ fun FarmHisabScreen(
     onOpenReports: () -> Unit = {}
 ) {
     val allActive by viewModel.unfilteredActiveTransactions.collectAsState()
-    val transactions = remember(allActive) {
-        allActive.filter { it.farmId == null && it.cropSeasonId == null }
-    }
+    val transactions = allActive
     val farms by viewModel.farms.collectAsState()
     val selectedFarmId by viewModel.selectedFarmFilterId.collectAsState()
     val crops by viewModel.activeCropSeasons.collectAsState()
@@ -110,6 +110,7 @@ fun FarmHisabScreen(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FarmHisabScreenContent(
     transactions: List<FarmTransaction>,
@@ -193,7 +194,7 @@ fun FarmHisabScreenContent(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (net >= 0) ForestPrimary else AbsentRed
                                 )
-                                Text("PROFIT", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedInk, modifier = Modifier.padding(bottom = 2.dp))
+                                Text(strings.netProfit, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedInk, modifier = Modifier.padding(bottom = 2.dp))
                             }
                             Surface(
                                 modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onOpenReports() },
@@ -206,15 +207,18 @@ fun FarmHisabScreenContent(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(Icons.Default.Assessment, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(15.dp))
-                                    Text("Reports >", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ForestPrimary)
+                                    Text("${strings.navReports} >", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ForestPrimary)
                                 }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Text("↓ Income ₹${totalIncome.toInt()}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PresentGreen)
-                            Text("↑ Expense ₹${totalExpense.toInt()}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = AbsentRed)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("↓ ${strings.income} ₹${totalIncome.toInt()}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PresentGreen)
+                            Text("↑ ${strings.expense} ₹${totalExpense.toInt()}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = AbsentRed)
                             if (pendingCount > 0) {
-                                Text("• $pendingCount Pending", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TemporaryOrange)
+                                Text("• $pendingCount ${strings.pending}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TemporaryOrange)
                             }
                         }
                     }
@@ -231,7 +235,7 @@ fun FarmHisabScreenContent(
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("ALL" to "All", "INCOME" to "Income", "EXPENSE" to "Expense").forEach { (key, label) ->
+                    listOf("ALL" to strings.allLabel, "INCOME" to strings.income, "EXPENSE" to strings.expense).forEach { (key, label) ->
                         val active = typeFilter == key
                         Surface(
                             modifier = Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).clickable { typeFilter = key },
@@ -464,6 +468,10 @@ fun AddFarmTransactionDialog(
     var dueDate by remember { mutableStateOf("") }
     var entryDate by remember { mutableStateOf(com.farm.hisab.ui.components.formatDateDdMmYyyy(todayDate)) }
     var notes by remember { mutableStateOf("") }
+    var selectedFarmId by remember { mutableStateOf<Int?>(null) }
+    var selectedCropId by remember { mutableStateOf<Int?>(null) }
+    var farmMenuExpanded by remember { mutableStateOf(false) }
+    var cropMenuExpanded by remember { mutableStateOf(false) }
     var selectedPartyId by remember { mutableStateOf<Int?>(null) }
     var newAccountName by remember { mutableStateOf("") }
     var createSeparateAccount by remember { mutableStateOf(true) }
@@ -606,6 +614,104 @@ fun AddFarmTransactionDialog(
                     label = "Entry Date"
                 )
 
+                // Farm Plot / Account attachment dropdown
+                if (farms.isNotEmpty()) {
+                    val selectedFarm = farms.find { it.id == selectedFarmId }
+                    val farmLabel = selectedFarm?.let {
+                        if (it.area.isNotBlank()) "${it.name} (${it.area})" else it.name
+                    } ?: "General / Daily Book (No Farm)"
+                    Text("Attach to Farm Plot (Account):", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { farmMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, CardBorder),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(farmLabel, color = SlateInk, fontWeight = FontWeight.Medium)
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MutedInk)
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = farmMenuExpanded,
+                            onDismissRequest = { farmMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("General / Daily Book (No Farm)") },
+                                onClick = {
+                                    selectedFarmId = null
+                                    selectedCropId = null
+                                    farmMenuExpanded = false
+                                }
+                            )
+                            farms.forEach { farm ->
+                                val label = if (farm.area.isNotBlank()) "${farm.name} (${farm.area})" else farm.name
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = {
+                                        selectedFarmId = farm.id
+                                        selectedCropId = null
+                                        farmMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    val farmCrops = remember(crops, selectedFarmId) {
+                        if (selectedFarmId == null) emptyList() else crops.filter { it.farmId == selectedFarmId }
+                    }
+                    if (farmCrops.isNotEmpty()) {
+                        val selectedCrop = farmCrops.find { it.id == selectedCropId }
+                        val cropLabel = selectedCrop?.let { "${it.cropName} (${it.seasonName})" } ?: "All Crops / Farm General"
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { cropMenuExpanded = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, CardBorder),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Crop: $cropLabel", color = SlateInk, fontWeight = FontWeight.Medium)
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MutedInk)
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = cropMenuExpanded,
+                                onDismissRequest = { cropMenuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("All Crops / Farm General") },
+                                    onClick = {
+                                        selectedCropId = null
+                                        cropMenuExpanded = false
+                                    }
+                                )
+                                farmCrops.forEach { crop ->
+                                    DropdownMenuItem(
+                                        text = { Text("${crop.cropName} (${crop.seasonName})") },
+                                        onClick = {
+                                            selectedCropId = crop.id
+                                            cropMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (parties.isNotEmpty()) {
                     Text("Existing Shopkeeper / Party Account:", style = MaterialTheme.typography.labelSmall, color = MutedInk)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -692,8 +798,8 @@ fun AddFarmTransactionDialog(
                             FarmTransaction(
                                 date = entryDate.trim(),
                                 type = type,
-                                farmId = null,
-                                cropSeasonId = null,
+                                farmId = selectedFarmId,
+                                cropSeasonId = selectedCropId,
                                 partyId = selectedPartyId,
                                 category = category.trim().ifBlank { if (type == "INCOME") "Other Income" else "General Overhead" },
                                 quantity = qtyText.toDoubleOrNull(),

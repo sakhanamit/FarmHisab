@@ -26,12 +26,12 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>Daily Farm Hisab</h3>
+      <h3>Unified Farm Hisab &amp; Ledger</h3>
       <ul>
-        <li>Record crop income &amp; farm expenses with <code>Qty × Rate</code> or direct total</li>
-        <li>Mark as <strong>Paid</strong>, <strong>Part Paid</strong>, or <strong>Pending</strong> with due dates</li>
-        <li>Track Seed, Khaad, Fertilizer, Pesticide, Labour, Irrigation, Transport, Tractor, Mandi Kharcha + custom categories</li>
-        <li>Attach <strong>Bill / Receipt (Photo or PDF)</strong> and manage multiple <strong>Farms / Khet</strong></li>
+        <li>Record crop income &amp; expenses with <code>Qty × Rate</code>, or attach any Ledger entry to a <strong>Farm Plot &amp; Crop</strong> via dropdown</li>
+        <li>Crop sales &amp; plot expenses automatically sync into the unified <strong>Khata / Daily Book</strong></li>
+        <li>Mark as <strong>Paid</strong>, <strong>Part Paid</strong>, or <strong>Pending</strong> with <code>DD-MM-YYYY</code> Mini Calendar due dates</li>
+        <li>Attach <strong>Bill / Receipt (Photo or PDF)</strong> and manage multiple <strong>Farms / Khet</strong> with illustrated cards &amp; Batai %</li>
       </ul>
     </td>
     <td width="50%" valign="top">
@@ -58,7 +58,7 @@
       <h3>Labour, Reports &amp; Multi-Language</h3>
       <ul>
         <li>Daily labour attendance (<code>P</code> / <code>½</code> / <code>A</code>), advances &amp; monthly hisab</li>
-        <li><strong>Farm Reports</strong>: Season P&amp;L, Crop Profitability, Farm Profit, Category Breakdown, Pending Udhar + PDF export</li>
+        <li><strong>Per-Account Farm Reports</strong>: Filter by All Accounts, General Daily Book, any Farm Plot, or any Party + PDF export</li>
         <li><strong>Labour Reports</strong>: Per-worker Brief &amp; 1-page Detailed PDF / Excel (CSV)</li>
         <li><strong>5 Indian Languages</strong>: English, हिन्दी, ગુજરાતી, मराठी, ਪੰਜਾਬੀ</li>
       </ul>

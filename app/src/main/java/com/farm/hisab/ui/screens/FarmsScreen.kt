@@ -184,8 +184,9 @@ fun FarmsScreen(
                                     }
                                 }
                             }
+                            val strings = com.farm.hisab.LocalAppStrings.current
                             Text(
-                                text = "Your Net P/L: ₹${netProfit.toInt()}",
+                                text = "${strings.netProfit}: ₹${netProfit.toInt()}",
                                 fontFamily = FontFamily.Serif,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 25.sp,
@@ -197,13 +198,13 @@ fun FarmsScreen(
                             ) {
                                 Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = PresentTint) {
                                     Column(modifier = Modifier.padding(10.dp)) {
-                                        Text("Income", style = MaterialTheme.typography.labelSmall, color = PresentGreen)
+                                        Text(strings.income, style = MaterialTheme.typography.labelSmall, color = PresentGreen)
                                         Text("₹${netIncome.toInt()}", fontWeight = FontWeight.Bold, color = PresentGreen)
                                     }
                                 }
                                 Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = AbsentTint) {
                                     Column(modifier = Modifier.padding(10.dp)) {
-                                        Text("Expenses", style = MaterialTheme.typography.labelSmall, color = AbsentRed)
+                                        Text(strings.expense, style = MaterialTheme.typography.labelSmall, color = AbsentRed)
                                         Text("₹${netExpense.toInt()}", fontWeight = FontWeight.Bold, color = AbsentRed)
                                     }
                                 }
@@ -404,7 +405,10 @@ fun FarmsScreen(
                                         )
                                     }
                                 }
-                                Column(horizontalAlignment = Alignment.End) {
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    modifier = Modifier.padding(start = 8.dp, end = 6.dp)
+                                ) {
                                     Text(
                                         text = "${if (isIncome) "+" else "-"}₹${tx.totalAmount.toInt()}",
                                         fontWeight = FontWeight.Bold,
@@ -699,8 +703,9 @@ fun FarmsListContent(
                                             color = Color.White
                                         )
                                     }
+                                    val strings = com.farm.hisab.LocalAppStrings.current
                                     Text(
-                                        text = "${linkedCrops.size} Active Crop${if (linkedCrops.size == 1) "" else "s"}",
+                                        text = "${linkedCrops.size} ${strings.activeCrops}",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = Color(0xFFE2E8F0)
                                     )
@@ -738,8 +743,9 @@ fun FarmsListContent(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    val strings = com.farm.hisab.LocalAppStrings.current
                                     Text(
-                                        text = "Plot P/L: ₹${profit.toInt()}",
+                                        text = "${strings.netProfit}: ₹${profit.toInt()}",
                                         fontWeight = FontWeight.Bold,
                                         color = if (profit >= 0) Color(0xFF6EE7B7) else Color(0xFFFCA5A5)
                                     )
@@ -824,7 +830,9 @@ private fun FarmCropDetailCard(
                     Text(
                         text = "${crop.cropName} • ${crop.seasonName}",
                         fontWeight = FontWeight.Bold,
-                        color = SlateInk
+                        color = SlateInk,
+                        maxLines = 2,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (dayCount != null && !crop.isArchived) {
                         Surface(shape = RoundedCornerShape(6.dp), color = ForestTint) {
@@ -833,7 +841,9 @@ private fun FarmCropDetailCard(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = ForestPrimary
+                                color = ForestPrimary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

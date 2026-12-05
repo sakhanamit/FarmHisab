@@ -300,7 +300,7 @@ private fun AppleHelloOnboardingHero(
             .navigationBarsPadding()
             .padding(horizontal = 24.dp, vertical = 20.dp)
     ) {
-        // Top centered FarmHisab header
+        // Top centered FarmHisab header with App Logo
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -309,11 +309,13 @@ private fun AppleHelloOnboardingHero(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = Icons.Default.Eco,
-                contentDescription = null,
-                tint = skyBlue,
-                modifier = Modifier.size(20.dp)
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(id = com.farm.hisab.R.drawable.ic_launcher),
+                contentDescription = "FarmHisab Logo",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(7.dp))
             )
             Text(
                 text = "FarmHisab",
