@@ -667,18 +667,39 @@ fun FarmsListContent(
                                         color = Color.White,
                                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                                     )
-                                    if (farm.area.isNotBlank()) {
-                                        Surface(
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = Color(0xCC0F172A)
-                                        ) {
-                                            Text(
-                                                text = farm.area,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White
-                                            )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (farm.area.isNotBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = Color(0xCC0F172A)
+                                            ) {
+                                                Text(
+                                                    text = farm.area,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White
+                                                )
+                                            }
+                                        }
+                                        if (linkedCrops.isNotEmpty()) {
+                                            Surface(
+                                                modifier = Modifier.size(44.dp),
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = cropStyle.badgeBg,
+                                                border = BorderStroke(1.5.dp, cropStyle.accentColor.copy(alpha = 0.85f))
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    CropVectorIcon(
+                                                        cropName = linkedCrops.first().cropName,
+                                                        tint = cropStyle.accentColor,
+                                                        modifier = Modifier.size(28.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -724,7 +745,7 @@ fun FarmsListContent(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                                 ) {
-                                                    CropVectorIcon(cropName = crop.cropName, tint = pillStyle.accentColor, modifier = Modifier.size(15.dp))
+                                                    CropVectorIcon(cropName = crop.cropName, tint = pillStyle.accentColor, modifier = Modifier.size(18.dp))
                                                     Text(crop.cropName, style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.Bold)
                                                 }
                                             }

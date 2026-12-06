@@ -632,24 +632,24 @@ fun LandingScreenContent(
                                         color = Color.White
                                     )
                                     Surface(
-                                        modifier = Modifier.size(36.dp),
-                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.size(46.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                         color = cropStyle.badgeBg,
-                                        border = BorderStroke(1.dp, cropStyle.accentColor.copy(alpha = 0.7f))
+                                        border = BorderStroke(1.5.dp, cropStyle.accentColor.copy(alpha = 0.85f))
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             if (farmCrop != null) {
                                                 CropVectorIcon(
                                                     cropName = farmCrop.cropName,
                                                     tint = cropStyle.accentColor,
-                                                    modifier = Modifier.size(20.dp)
+                                                    modifier = Modifier.size(28.dp)
                                                 )
                                             } else {
                                                 Icon(
                                                     Icons.Default.Landscape,
                                                     contentDescription = null,
                                                     tint = cropStyle.accentColor,
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(24.dp)
                                                 )
                                             }
                                         }

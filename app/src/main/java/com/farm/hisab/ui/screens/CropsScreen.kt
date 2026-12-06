@@ -437,27 +437,35 @@ internal fun CropVectorIcon(
                 }
             }
             n.contains("mustard") || n.contains("sarson") || n.contains("rai") -> {
-                // 4-petal mustard blossom cluster + stem
-                drawLine(tint, Offset(w * 0.50f, h * 0.92f), Offset(w * 0.50f, h * 0.48f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
-                val r = w * 0.13f
-                drawCircle(tint, radius = r, center = Offset(w * 0.50f, h * 0.22f))
-                drawCircle(tint, radius = r, center = Offset(w * 0.32f, h * 0.37f))
-                drawCircle(tint, radius = r, center = Offset(w * 0.68f, h * 0.37f))
+                // 4-petal mustard blossom + contrasting center + side leaves
+                drawLine(tint, Offset(w * 0.50f, h * 0.92f), Offset(w * 0.50f, h * 0.46f), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
+                drawOval(tint.copy(alpha = 0.85f), topLeft = Offset(w * 0.22f, h * 0.64f), size = Size(w * 0.24f, h * 0.13f))
+                drawOval(tint.copy(alpha = 0.85f), topLeft = Offset(w * 0.54f, h * 0.60f), size = Size(w * 0.24f, h * 0.13f))
+                val r = w * 0.14f
+                drawCircle(tint, radius = r, center = Offset(w * 0.50f, h * 0.20f))
+                drawCircle(tint, radius = r, center = Offset(w * 0.30f, h * 0.36f))
+                drawCircle(tint, radius = r, center = Offset(w * 0.70f, h * 0.36f))
                 drawCircle(tint, radius = r, center = Offset(w * 0.50f, h * 0.50f))
-                drawCircle(Color.White.copy(alpha = 0.85f), radius = w * 0.06f, center = Offset(w * 0.50f, h * 0.36f))
+                drawCircle(Color(0xFF1E293B), radius = w * 0.07f, center = Offset(w * 0.50f, h * 0.36f))
             }
             n.contains("cotton") || n.contains("kapas") -> {
-                // 3-lobe fluffy cotton boll on stem
-                drawLine(tint, Offset(w * 0.50f, h * 0.90f), Offset(w * 0.50f, h * 0.55f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
-                drawCircle(tint, radius = w * 0.18f, center = Offset(w * 0.36f, h * 0.42f))
-                drawCircle(tint, radius = w * 0.18f, center = Offset(w * 0.64f, h * 0.42f))
-                drawCircle(tint, radius = w * 0.18f, center = Offset(w * 0.50f, h * 0.26f))
+                // 3-lobe fluffy cotton boll inside bract cup
+                drawLine(tint, Offset(w * 0.50f, h * 0.92f), Offset(w * 0.50f, h * 0.56f), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
+                drawCircle(tint, radius = w * 0.19f, center = Offset(w * 0.34f, h * 0.42f))
+                drawCircle(tint, radius = w * 0.19f, center = Offset(w * 0.66f, h * 0.42f))
+                drawCircle(tint, radius = w * 0.19f, center = Offset(w * 0.50f, h * 0.24f))
+                val bract = Path().apply {
+                    moveTo(w * 0.24f, h * 0.52f); lineTo(w * 0.50f, h * 0.66f); lineTo(w * 0.76f, h * 0.52f)
+                }
+                drawPath(bract, Color.White.copy(alpha = 0.75f), style = stroke)
             }
             n.contains("potato") || n.contains("aloo") -> {
-                // Clustered potato tubers
-                drawOval(tint, topLeft = Offset(w * 0.14f, h * 0.44f), size = Size(w * 0.44f, h * 0.32f))
+                // Clustered potato tubers with sprout leaf
+                drawOval(tint, topLeft = Offset(w * 0.14f, h * 0.44f), size = Size(w * 0.46f, h * 0.34f))
                 drawOval(tint.copy(alpha = 0.85f), topLeft = Offset(w * 0.44f, h * 0.50f), size = Size(w * 0.42f, h * 0.32f))
-                drawOval(tint.copy(alpha = 0.72f), topLeft = Offset(w * 0.32f, h * 0.26f), size = Size(w * 0.36f, h * 0.26f))
+                drawOval(tint.copy(alpha = 0.75f), topLeft = Offset(w * 0.30f, h * 0.24f), size = Size(w * 0.38f, h * 0.26f))
+                drawCircle(Color(0xFF1E293B), radius = w * 0.035f, center = Offset(w * 0.30f, h * 0.58f))
+                drawCircle(Color(0xFF1E293B), radius = w * 0.035f, center = Offset(w * 0.62f, h * 0.66f))
             }
             n.contains("tomato") || n.contains("chilli") || n.contains("onion") || n.contains("garlic") || n.contains("veg") -> {
                 // Plump vegetable/tomato with calyx leaves
