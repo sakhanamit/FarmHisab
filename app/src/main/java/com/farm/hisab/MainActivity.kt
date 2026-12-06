@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
         AppHealthMonitor.installCrashRecorder(this)
         enableEdgeToEdge()
         ReminderScheduler.scheduleDaily(this)
+        CropCycleScheduler.scheduleDaily(this)
+        runCatching { startService(Intent(this, CropCycleNotificationService::class.java)) }
         setContent {
             var themeMode by remember { mutableStateOf(FarmBookPrefs.getThemeMode(this)) }
             FarmHisabTheme(themeMode = themeMode) {
@@ -115,7 +117,11 @@ fun FarmHisabApp(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) ReminderScheduler.scheduleDaily(context)
+        if (granted) {
+            ReminderScheduler.scheduleDaily(context)
+            CropCycleScheduler.scheduleDaily(context)
+            runCatching { context.startService(Intent(context, CropCycleNotificationService::class.java)) }
+        }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -235,6 +241,16 @@ fun FarmHisabApp(
                     onBack = { currentScreen = "MAIN" }
                 )
             }
+            "MY_CROPS" -> {
+                MyCropsScreen(
+                    viewModel = viewModel,
+                    onBack = { currentScreen = "MAIN" },
+                    onOpenFarm = { farmId ->
+                        selectedFarmLedgerId = farmId
+                        currentScreen = "FARMS"
+                    }
+                )
+            }
             "LABOUR" -> {
                 BackHandler { currentScreen = "MAIN" }
                 Scaffold(
@@ -348,7 +364,7 @@ fun FarmHisabApp(
                                     val tabs = listOf(
                                         Triple(0, Icons.Rounded.Home, strings.navHome),
                                         Triple(1, Icons.AutoMirrored.Rounded.ReceiptLong, strings.navKhata),
-                                        Triple(2, Icons.Rounded.Landscape, strings.navMyCrops),
+                                        Triple(2, Icons.Rounded.Landscape, strings.navMyFarms),
                                         Triple(3, Icons.Rounded.Groups, strings.navLabour)
                                     )
                                     tabs.forEach { (index, icon, label) ->
@@ -423,6 +439,9 @@ fun FarmHisabApp(
                                     onOpenFarms = {
                                         selectedFarmLedgerId = null
                                         viewModel.setCurrentTab(2)
+                                    },
+                                    onOpenMyCrops = {
+                                        currentScreen = "MY_CROPS"
                                     },
                                     onOpenFarmLedger = { farmId ->
                                         selectedFarmLedgerId = farmId

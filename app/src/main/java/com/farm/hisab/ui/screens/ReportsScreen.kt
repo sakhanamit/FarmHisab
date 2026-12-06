@@ -31,6 +31,7 @@ import com.farm.hisab.ui.theme.*
 
 @Composable
 fun ReportsScreen(viewModel: FarmViewModel) {
+    val strings = com.farm.hisab.LocalAppStrings.current
     var reportSection by remember { mutableIntStateOf(0) } // 0 = Farm Reports, 1 = Labour Reports
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -43,7 +44,7 @@ fun ReportsScreen(viewModel: FarmViewModel) {
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            listOf("Farm Reports", "Labour Reports").forEachIndexed { idx, title ->
+            listOf(strings.farmReports, strings.labourReports).forEachIndexed { idx, title ->
                 val active = reportSection == idx
                 Surface(
                     modifier = Modifier
@@ -84,21 +85,22 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
     var timeframe by remember { mutableStateOf("ALL") } // THIS_MONTH, 3M, YEAR, ALL, CUSTOM
     var selectedAccountKey by remember { mutableStateOf("ALL") } // ALL, GENERAL, FARM_<id>, PARTY_<id>
     var accountMenuExpanded by remember { mutableStateOf(false) }
-    val selectedAccountLabel = remember(selectedAccountKey, farms, parties) {
+    val strings = com.farm.hisab.LocalAppStrings.current
+    val selectedAccountLabel = remember(selectedAccountKey, farms, parties, strings) {
         when {
-            selectedAccountKey == "ALL" -> "All Accounts (Combined)"
-            selectedAccountKey == "GENERAL" -> "General / Daily Book (No Farm)"
+            selectedAccountKey == "ALL" -> strings.allAccounts
+            selectedAccountKey == "GENERAL" -> strings.generalDailyBook
             selectedAccountKey.startsWith("FARM_") -> {
                 val id = selectedAccountKey.removePrefix("FARM_").toIntOrNull()
                 val f = farms.find { it.id == id }
-                if (f != null) "Farm: ${f.name}" else "Selected Farm"
+                if (f != null) "${f.name}" else "Farm"
             }
             selectedAccountKey.startsWith("PARTY_") -> {
                 val id = selectedAccountKey.removePrefix("PARTY_").toIntOrNull()
                 val p = parties.find { it.id == id }
-                if (p != null) "Party: ${p.name}" else "Selected Party"
+                if (p != null) "${p.name}" else "Party"
             }
-            else -> "All Accounts (Combined)"
+            else -> strings.allAccounts
         }
     }
     val currentMonthPrefix = viewModel.todayDateString.take(7)
@@ -175,11 +177,11 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(
                             listOf(
-                                "ALL" to "All Time",
-                                "THIS_MONTH" to "This Month",
-                                "3M" to "Last 3 Months",
-                                "YEAR" to "This Year",
-                                "CUSTOM" to "Custom Range"
+                                "ALL" to strings.allTime,
+                                "THIS_MONTH" to strings.thisMonth,
+                                "3M" to strings.last3Months,
+                                "YEAR" to strings.thisYear,
+                                "CUSTOM" to strings.customRange
                             )
                         ) { (key, label) ->
                             FilterChip(
@@ -211,7 +213,7 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                         color = MutedInk
                     )
 
-                    Text("Account / Book Filter:", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                    Text("${strings.accountBookFilter}:", style = MaterialTheme.typography.labelSmall, color = MutedInk)
                     Box(modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
                             onClick = { accountMenuExpanded = true },
@@ -234,14 +236,14 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                             onDismissRequest = { accountMenuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("All Accounts (Combined)") },
+                                text = { Text(strings.allAccounts) },
                                 onClick = {
                                     selectedAccountKey = "ALL"
                                     accountMenuExpanded = false
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("General / Daily Book (No Farm)") },
+                                text = { Text(strings.generalDailyBook) },
                                 onClick = {
                                     selectedAccountKey = "GENERAL"
                                     accountMenuExpanded = false
@@ -302,12 +304,12 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Total Income", color = MutedInk)
-                        Text("₹${totalIncome.toInt()}", fontWeight = FontWeight.Bold, color = PresentGreen)
+                        Text(strings.income, color = MutedInk)
+                        Text(com.farm.hisab.ui.components.formatInr(totalIncome), fontWeight = FontWeight.Bold, color = PresentGreen)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Total Expense", color = MutedInk)
-                        Text("₹${totalExpense.toInt()}", fontWeight = FontWeight.Bold, color = AbsentRed)
+                        Text(strings.expense, color = MutedInk)
+                        Text(com.farm.hisab.ui.components.formatInr(totalExpense), fontWeight = FontWeight.Bold, color = AbsentRed)
                     }
                     val dailyBookOverheads = transactions
                         .filter { it.farmId == null && it.cropSeasonId == null && it.type == "EXPENSE" }

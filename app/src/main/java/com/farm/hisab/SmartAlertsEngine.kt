@@ -41,95 +41,29 @@ object SmartAlertsEngine {
         monthZeroBased: Int = Calendar.getInstance().get(Calendar.MONTH),
         referenceMillis: Long = System.currentTimeMillis(),
         locationEnabled: Boolean = true,
-        language: AppLanguage = AppLanguage.EN
+        language: AppLanguage = AppLanguage.EN,
+        weather: LocalWeatherForecast? = null
     ): List<SmartAlert> {
         val alerts = mutableListOf<SmartAlert>()
-        val farmMap = farms.associateBy { it.id }
 
-        // 1. Dynamic Crop-Cycle Milestone & Irrigation Advisories (Day Counter from sowingDate)
-        crops.filter { !it.isArchived }.forEach { crop ->
-            val day = calculateCropDays(crop.sowingDate, referenceMillis) ?: return@forEach
-            val farmName = crop.farmId?.let { farmMap[it]?.name } ?: when (language) {
-                AppLanguage.HI -> "खेत"
-                AppLanguage.GU -> "ખેતર"
-                AppLanguage.MR -> "शेत"
-                AppLanguage.PA -> "ਖੇਤ"
-                AppLanguage.EN -> "Farm"
-            }
-            val cropLower = crop.cropName.lowercase()
-            val irrigationInterval = when {
-                cropLower.contains("paddy") || cropLower.contains("rice") -> 15
-                cropLower.contains("veg") || cropLower.contains("potato") -> 15
-                else -> 21
-            }
-            when {
-                day in 20..23 || day in 44..47 -> {
-                    alerts.add(
-                        SmartAlert(
-                            id = "urea_${crop.id}_$day",
-                            title = when (language) {
-                                AppLanguage.HI -> "दिन $day: यूरिया / खाद का समय"
-                                AppLanguage.GU -> "દિવસ $day: યુરિયા / ખાતરનો સમય"
-                                AppLanguage.MR -> "दिवस $day: युरिया / खताची वेळ"
-                                AppLanguage.PA -> "ਦਿਨ $day: ਯੂਰੀਆ / ਖਾਦ ਦਾ ਸਮਾਂ"
-                                AppLanguage.EN -> "Day $day: Urea / Top-Dressing Due"
-                            },
-                            message = when (language) {
-                                AppLanguage.HI -> "दिन $day: $farmName में ${crop.cropName} के लिए यूरिया / खाद डालें।"
-                                AppLanguage.GU -> "દિવસ $day: $farmName ખાતે ${crop.cropName} માટે ખાતર / યુરિયા આપો."
-                                AppLanguage.MR -> "दिवस $day: $farmName येथील ${crop.cropName} साठी खत / युरिया द्या."
-                                AppLanguage.PA -> "ਦਿਨ $day: $farmName ਵਿੱਚ ${crop.cropName} ਲਈ ਯੂਰੀਆ / ਖਾਦ ਪਾਓ।"
-                                AppLanguage.EN -> "Day $day: Fertilizer / Urea top-dressing due for ${crop.cropName} at $farmName."
-                            },
-                            severity = AlertSeverity.WARNING
-                        )
-                    )
-                }
-                day in 34..37 || day in 60..63 -> {
-                    alerts.add(
-                        SmartAlert(
-                            id = "spray_${crop.id}_$day",
-                            title = when (language) {
-                                AppLanguage.HI -> "दिन $day: कीट व स्प्रे जांच"
-                                AppLanguage.GU -> "દિવસ $day: જીવાત અને છંટકાવ તપાસ"
-                                AppLanguage.MR -> "दिवस $day: कीड व फवारणी तपासणी"
-                                AppLanguage.PA -> "ਦਿਨ $day: ਕੀੜੇ ਅਤੇ ਸਪਰੇਅ ਜਾਂਚ"
-                                AppLanguage.EN -> "Day $day: Pest & Spray Check"
-                            },
-                            message = when (language) {
-                                AppLanguage.HI -> "दिन $day: $farmName में ${crop.cropName} की जांच करें और सुरक्षा स्प्रे करें।"
-                                AppLanguage.GU -> "દિવસ $day: $farmName ખાતે ${crop.cropName} તપાસો અને સુરક્ષા છંટકાવ કરો."
-                                AppLanguage.MR -> "दिवस $day: $farmName येथील ${crop.cropName} तपासा आणि फवारणी करा."
-                                AppLanguage.PA -> "ਦਿਨ $day: $farmName ਵਿੱਚ ${crop.cropName} ਦੀ ਜਾਂਚ ਅਤੇ ਸਪਰੇਅ ਕਰੋ।"
-                                AppLanguage.EN -> "Day $day: Inspect & schedule protective spray for ${crop.cropName} at $farmName."
-                            },
-                            severity = AlertSeverity.INFO
-                        )
-                    )
-                }
-                day >= irrigationInterval && (day % irrigationInterval <= 2) -> {
-                    alerts.add(
-                        SmartAlert(
-                            id = "irrig_${crop.id}_$day",
-                            title = when (language) {
-                                AppLanguage.HI -> "दिन $day: सिंचाई का समय"
-                                AppLanguage.GU -> "દિવસ $day: પિયતનો સમય"
-                                AppLanguage.MR -> "दिवस $day: सिंचनाची वेळ"
-                                AppLanguage.PA -> "ਦਿਨ $day: ਸਿੰਚਾਈ ਦਾ ਸਮਾਂ"
-                                AppLanguage.EN -> "Day $day: Irrigation Due"
-                            },
-                            message = when (language) {
-                                AppLanguage.HI -> "दिन $day: $farmName में ${crop.cropName} की सिंचाई करें।"
-                                AppLanguage.GU -> "દિવસ $day: $farmName ખાતે ${crop.cropName} માટે પિયત આપો."
-                                AppLanguage.MR -> "दिवस $day: $farmName येथील ${crop.cropName} साठी पाणी द्या."
-                                AppLanguage.PA -> "ਦਿਨ $day: $farmName ਵਿੱਚ ${crop.cropName} ਨੂੰ ਪਾਣੀ ਦਿਓ।"
-                                AppLanguage.EN -> "Day $day: Irrigation due for ${crop.cropName} at $farmName."
-                            },
-                            severity = AlertSeverity.WARNING
-                        )
-                    )
-                }
-            }
+        // 1. Predefined Crop-Cycle Milestones (Wheat, Sugarcane, Mustard, Paddy + weather-adjusted irrigation)
+        val milestoneAlerts = CropCycleEvaluator.evaluateMilestones(
+            crops = crops,
+            farms = farms,
+            weather = weather,
+            referenceMillis = referenceMillis,
+            language = language,
+            windowDays = 2
+        )
+        milestoneAlerts.forEach { m ->
+            alerts.add(
+                SmartAlert(
+                    id = m.notificationId,
+                    title = m.title,
+                    message = m.message,
+                    severity = m.severity
+                )
+            )
         }
 
         // 2. Location-aware weather-condition advisory

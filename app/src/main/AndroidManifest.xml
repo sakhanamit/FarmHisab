@@ -34,6 +34,14 @@
             android:name=".BackupReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".CropCycleCheckReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".CropCycleNotificationService"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

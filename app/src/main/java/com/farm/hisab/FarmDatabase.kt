@@ -179,6 +179,9 @@ interface FarmDao {
     @Query("SELECT * FROM farm_plots ORDER BY id ASC")
     fun getAllFarms(): Flow<List<FarmPlot>>
 
+    @Query("SELECT * FROM farm_plots ORDER BY id ASC")
+    fun getAllFarmsSync(): List<FarmPlot>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun saveFarm(farm: FarmPlot): Long
 
@@ -188,6 +191,9 @@ interface FarmDao {
     // Crop Seasons
     @Query("SELECT * FROM crop_seasons ORDER BY isArchived ASC, id DESC")
     fun getAllCropSeasons(): Flow<List<CropSeason>>
+
+    @Query("SELECT * FROM crop_seasons WHERE isArchived = 0 ORDER BY id DESC")
+    fun getActiveCropSeasonsSync(): List<CropSeason>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun saveCropSeason(crop: CropSeason): Long

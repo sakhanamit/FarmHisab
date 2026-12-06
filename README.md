@@ -4,12 +4,12 @@
 
 **Complete offline-first Android ledger for farm income, expenses, crops, contracts, party khata, and labour payroll.**
 
-[![Release](https://img.shields.io/badge/Release-v4.0-1B365D?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.0)
+[![Release](https://img.shields.io/badge/Release-v4.1-1B365D?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.1)
 [![Platform](https://img.shields.io/badge/Android-API%2026%2B-0F766E?style=flat-square&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-294D82?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Room](https://img.shields.io/badge/Database-Room%20SQLite-D99B26?style=flat-square)](https://developer.android.com/training/data-storage/room)
 
-[**Download v4.0 APK (5.2 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
+[**Download v4.1 APK (5.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
 
 </div>
 
@@ -21,7 +21,7 @@
 
 ---
 
-## Key Features (v4.0)
+## Key Features (v4.1)
 
 <table>
   <tr>
@@ -37,8 +37,8 @@
     <td width="50%" valign="top">
       <h3>Crops, Activities &amp; Archive</h3>
       <ul>
-        <li>Start seasons for 18+ crops (Cotton, Groundnut, Wheat, Rice, Onion, etc.) or add custom crops</li>
-        <li>Log <strong>Sowing, Spraying, Irrigation, Fertilizing, Harvesting</strong> activities</li>
+        <li>Start seasons for Wheat, Sugarcane, Mustard, Paddy &amp; 18+ crops with dedicated <strong>My Crops</strong> overview &amp; <strong>My Farms</strong> tabs</li>
+        <li>Automated sowing-date <strong>Crop Cycle Push Notifications</strong> (Irrigation, Fertilization, Spray) adjusted for local <strong>Rain &amp; Frost</strong> forecasts</li>
         <li>Track crop-wise &amp; season-wise Profit &amp; Loss</li>
         <li><strong>Archive</strong> old crops without deleting historical records</li>
       </ul>
@@ -78,9 +78,9 @@
 
 ---
 
-## Release Notes (v4.0)
+## Release Notes (v4.1)
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the complete v4.0 changelog.
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the complete v4.1 changelog.
 
 ---
 

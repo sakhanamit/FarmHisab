@@ -1,5 +1,8 @@
 package com.farm.hisab.ui.components
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -928,4 +931,97 @@ fun MiniCalendarDialog(
             }
         }
     )
+}
+
+fun formatInr(amount: Double): String {
+    val rounded = kotlin.math.round(amount).toLong()
+    val absVal = kotlin.math.abs(rounded)
+    val nf = java.text.NumberFormat.getIntegerInstance(Locale("en", "IN"))
+    val formatted = nf.format(absVal)
+    return if (rounded < 0) "-₹$formatted" else "₹$formatted"
+}
+
+fun formatInrSigned(amount: Double, isIncome: Boolean): String {
+    val absVal = kotlin.math.abs(kotlin.math.round(amount).toLong())
+    val nf = java.text.NumberFormat.getIntegerInstance(Locale("en", "IN"))
+    val formatted = nf.format(absVal)
+    return if (isIncome) "+₹$formatted" else "-₹$formatted"
+}
+
+fun shareToWhatsAppOrChooser(context: Context, message: String, phone: String = "") {
+    val digits = phone.filter { it.isDigit() }
+    if (digits.length >= 10) {
+        val withCountry = if (digits.length == 10) "91$digits" else digits
+        val waUri = Uri.parse("https://wa.me/$withCountry?text=${Uri.encode(message)}")
+        val waIntent = Intent(Intent.ACTION_VIEW, waUri)
+        if (waIntent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(waIntent)
+            return
+        }
+    }
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, message)
+    }
+    val whatsappDirect = Intent(sendIntent).apply { setPackage("com.whatsapp") }
+    if (whatsappDirect.resolveActivity(context.packageManager) != null) {
+        context.startActivity(whatsappDirect)
+    } else {
+        context.startActivity(Intent.createChooser(sendIntent, "Share via"))
+    }
+}
+
+data class FarmCropVisualStyle(
+    val bgRes: Int,
+    val topOverlay: Color,
+    val midOverlay: Color,
+    val bottomOverlay: Color,
+    val accentColor: Color,
+    val badgeBg: Color
+)
+
+fun farmCropVisualStyle(cropName: String?): FarmCropVisualStyle {
+    val lower = cropName?.trim()?.lowercase() ?: ""
+    return when {
+        lower.contains("wheat") || lower.contains("gehun") || lower.contains("kanak") -> FarmCropVisualStyle(
+            bgRes = com.farm.hisab.R.drawable.farm_bg_1,
+            topOverlay = Color(0xBD452704),
+            midOverlay = Color(0x4D78350F),
+            bottomOverlay = Color(0xD92D1703),
+            accentColor = Color(0xFFFBBF24),
+            badgeBg = Color(0xE678350F)
+        )
+        lower.contains("sugarcane") || lower.contains("cane") || lower.contains("ganna") -> FarmCropVisualStyle(
+            bgRes = com.farm.hisab.R.drawable.farm_bg_2,
+            topOverlay = Color(0xBD052E16),
+            midOverlay = Color(0x4D065F46),
+            bottomOverlay = Color(0xD9022C22),
+            accentColor = Color(0xFF34D399),
+            badgeBg = Color(0xE6064E3B)
+        )
+        lower.contains("mustard") || lower.contains("sarson") || lower.contains("rai") -> FarmCropVisualStyle(
+            bgRes = com.farm.hisab.R.drawable.farm_bg_3,
+            topOverlay = Color(0xBD422006),
+            midOverlay = Color(0x4D854D0E),
+            bottomOverlay = Color(0xD9271803),
+            accentColor = Color(0xFFFDE047),
+            badgeBg = Color(0xE6713F12)
+        )
+        lower.contains("paddy") || lower.contains("rice") || lower.contains("dhan") || lower.contains("basmati") -> FarmCropVisualStyle(
+            bgRes = com.farm.hisab.R.drawable.farm_bg_4,
+            topOverlay = Color(0xBD083344),
+            midOverlay = Color(0x4D155E75),
+            bottomOverlay = Color(0xD9042F2E),
+            accentColor = Color(0xFF22D3EE),
+            badgeBg = Color(0xE6164E63)
+        )
+        else -> FarmCropVisualStyle(
+            bgRes = com.farm.hisab.R.drawable.farm_bg_4,
+            topOverlay = Color(0xB80F172A),
+            midOverlay = Color(0x6B0F172A),
+            bottomOverlay = Color(0xCC0F172A),
+            accentColor = Color(0xFF93C5FD),
+            badgeBg = Color(0xCC0F172A)
+        )
+    }
 }

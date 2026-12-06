@@ -51,6 +51,7 @@ fun LandingScreen(
     contractFarmingEnabled: Boolean,
     onNavigateTab: (Int) -> Unit,
     onOpenFarms: () -> Unit,
+    onOpenMyCrops: () -> Unit = {},
     onOpenFarmLedger: (Int) -> Unit,
     onOpenLabour: () -> Unit,
     onOpenReports: () -> Unit,
@@ -89,13 +90,18 @@ fun LandingScreen(
             transactions = transactions,
             lastBackupTime = lastBackupTime,
             locationEnabled = FarmBookPrefs.isLocationAdvisoriesEnabled(context),
-            language = currentLang
+            language = currentLang,
+            weather = WeatherForecastService.getCachedForecast(context)
         ).filterNot { it.id in dismissedAlertIds }
     }
     val dailyBookOverheads = remember(transactions) {
         transactions.filter { it.farmId == null && it.cropSeasonId == null && it.type == "EXPENSE" }
             .sumOf { it.totalAmount }
     }
+
+    var quickAddType by remember { mutableStateOf<String?>(null) }
+    val parties by viewModel.parties.collectAsState()
+    val categories by viewModel.categories.collectAsState()
 
     LandingScreenContent(
         transactions = transactions,
@@ -108,11 +114,34 @@ fun LandingScreen(
         ownerName = ownerName,
         smartAlerts = smartAlerts,
         onDismissAlert = { id -> dismissedAlertIds = FarmBookPrefs.dismissAlert(context, id) },
+        onMarkAlertDone = { alert ->
+            dismissedAlertIds = FarmBookPrefs.dismissAlert(context, alert.id)
+            android.widget.Toast.makeText(context, "${alert.title} ✓", android.widget.Toast.LENGTH_SHORT).show()
+        },
+        onQuickAdd = { quickAddType = it },
         shareAdjustedAmount = { amt, farm -> viewModel.shareAdjustedAmount(amt, farm) },
         onNavigateTab = onNavigateTab,
         onOpenFarmLedger = onOpenFarmLedger,
+        onOpenMyCrops = onOpenMyCrops,
         onOpenSettings = onOpenSettings
     )
+
+    if (quickAddType != null) {
+        AddFarmTransactionDialog(
+            initialType = quickAddType!!,
+            todayDate = viewModel.todayDateString,
+            farms = farms,
+            crops = activeCrops.map { it.crop },
+            parties = parties,
+            categories = categories,
+            onAddCustomCategory = { viewModel.addCustomCategory(it) },
+            onDismiss = { quickAddType = null },
+            onSave = { tx, newAccountName ->
+                viewModel.saveTransactionWithAutoAccount(tx, newAccountName)
+                quickAddType = null
+            }
+        )
+    }
 }
 
 @Composable
@@ -127,9 +156,12 @@ fun LandingScreenContent(
     ownerName: String = "",
     smartAlerts: List<SmartAlert> = emptyList(),
     onDismissAlert: (String) -> Unit = {},
+    onMarkAlertDone: (SmartAlert) -> Unit = {},
+    onQuickAdd: (String) -> Unit = {},
     shareAdjustedAmount: (Double, FarmPlot) -> Double = { amt, _ -> amt },
     onNavigateTab: (Int) -> Unit = {},
     onOpenFarmLedger: (Int) -> Unit = {},
+    onOpenMyCrops: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
     var showBookMenu by remember { mutableStateOf(false) }
@@ -304,7 +336,7 @@ fun LandingScreenContent(
 
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "₹${seasonProfit.toInt()}",
+                            text = com.farm.hisab.ui.components.formatInr(seasonProfit),
                             fontSize = 36.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-1).sp,
@@ -325,7 +357,7 @@ fun LandingScreenContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(strings.income, fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f))
-                            Text("₹${seasonIncome.toInt()}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFD666))
+                            Text(com.farm.hisab.ui.components.formatInr(seasonIncome), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFD666))
                         }
                         Box(
                             modifier = Modifier
@@ -335,8 +367,73 @@ fun LandingScreenContent(
                         )
                         Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
                             Text(strings.expense, fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f))
-                            Text("₹${seasonExpense.toInt()}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFC4B0))
+                            Text(com.farm.hisab.ui.components.formatInr(seasonExpense), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFC4B0))
                         }
+                    }
+                }
+            }
+        }
+
+        // 2b. Farmer 1-Tap Quick Actions Bar
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onQuickAdd("EXPENSE") },
+                    color = AbsentTint,
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.RemoveCircleOutline, contentDescription = null, tint = AbsentRed, modifier = Modifier.size(20.dp))
+                        Text("+ ${strings.expense}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AbsentRed, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Surface(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onQuickAdd("INCOME") },
+                    color = PresentTint,
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = PresentGreen, modifier = Modifier.size(20.dp))
+                        Text("+ ${strings.income}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PresentGreen, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Surface(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onNavigateTab(3) },
+                    color = PermanentTint,
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.Group, contentDescription = null, tint = PermanentBlue, modifier = Modifier.size(20.dp))
+                        Text(strings.navLabour, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PermanentBlue, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Surface(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onOpenMyCrops() },
+                    color = ForestTint,
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.Landscape, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(20.dp))
+                        Text(strings.navMyCrops, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ForestPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -366,7 +463,7 @@ fun LandingScreenContent(
                         )
                     }
                     Text(
-                        text = "-₹${dailyBookOverheads.toInt()}",
+                        text = com.farm.hisab.ui.components.formatInrSigned(dailyBookOverheads, isIncome = false),
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 16.sp,
                         maxLines = 1,
@@ -434,12 +531,7 @@ fun LandingScreenContent(
                             farmTx.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount }
                         val profit = shareAdjustedAmount(rawProfit, farm)
                         val farmCrop = activeCrops.firstOrNull { it.crop.farmId == farm.id }?.crop
-                        val bgRes = when (farmCrop?.cropName?.lowercase()) {
-                            "wheat" -> com.farm.hisab.R.drawable.farm_bg_1
-                            "sugarcane" -> com.farm.hisab.R.drawable.farm_bg_2
-                            "mustard" -> com.farm.hisab.R.drawable.farm_bg_3
-                            else -> com.farm.hisab.R.drawable.farm_bg_4 // Empty field fallback
-                        }
+                        val cropStyle = com.farm.hisab.ui.components.farmCropVisualStyle(farmCrop?.cropName)
                         Surface(
                             modifier = Modifier
                                 .width(184.dp)
@@ -448,16 +540,16 @@ fun LandingScreenContent(
                                 .clip(RoundedCornerShape(18.dp))
                                 .clickable { onOpenFarmLedger(farm.id) },
                             shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(1.dp, CardBorder)
+                            border = BorderStroke(1.5.dp, cropStyle.accentColor.copy(alpha = 0.7f))
                         ) {
                             Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
                                 Image(
-                                    painter = painterResource(id = bgRes),
+                                    painter = painterResource(id = cropStyle.bgRes),
                                     contentDescription = farm.name,
                                     contentScale = ContentScale.FillBounds,
                                     modifier = Modifier.fillMaxSize().clipToBounds()
                                 )
-                                // Top and bottom scrims for crisp legibility
+                                // Top and bottom crop-tinted scrims for crisp legibility
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -466,7 +558,7 @@ fun LandingScreenContent(
                                         .clipToBounds()
                                         .background(
                                             Brush.verticalGradient(
-                                                listOf(Color(0xF20F172A), Color(0x990F172A), Color.Transparent)
+                                                listOf(cropStyle.topOverlay, cropStyle.midOverlay, Color.Transparent)
                                             )
                                         )
                                 )
@@ -528,7 +620,7 @@ fun LandingScreenContent(
                                     verticalAlignment = Alignment.Bottom
                                 ) {
                                     Text(
-                                        text = "₹${profit.toInt()}",
+                                        text = com.farm.hisab.ui.components.formatInr(profit),
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 18.sp,
                                         color = Color.White
@@ -536,20 +628,21 @@ fun LandingScreenContent(
                                     Surface(
                                         modifier = Modifier.size(36.dp),
                                         shape = RoundedCornerShape(10.dp),
-                                        color = Color(0xD91E3A5F)
+                                        color = cropStyle.badgeBg,
+                                        border = BorderStroke(1.dp, cropStyle.accentColor.copy(alpha = 0.7f))
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             if (farmCrop != null) {
                                                 CropVectorIcon(
                                                     cropName = farmCrop.cropName,
-                                                    tint = Color(0xFF6EE7B7),
+                                                    tint = cropStyle.accentColor,
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                             } else {
                                                 Icon(
                                                     Icons.Default.Landscape,
                                                     contentDescription = null,
-                                                    tint = Color(0xFF93C5FD),
+                                                    tint = cropStyle.accentColor,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
@@ -588,7 +681,13 @@ fun LandingScreenContent(
                     if (transactions.isEmpty()) {
                         Text(strings.noEntriesYet, style = MaterialTheme.typography.bodySmall, color = MutedInk)
                     } else {
-                        transactions.take(4).forEachIndexed { idx, tx ->
+                        val recentTx = remember(transactions) {
+                            transactions.sortedWith(
+                                compareByDescending<FarmTransaction> { com.farm.hisab.ui.components.toIsoDateYyyyMmDd(it.date) }
+                                    .thenByDescending { it.id }
+                            )
+                        }
+                        recentTx.take(4).forEachIndexed { idx, tx ->
                             val isIncome = tx.type == "INCOME"
                             if (idx > 0) HorizontalDivider(color = CardBorder, thickness = 0.5.dp)
                             Row(
@@ -598,10 +697,10 @@ fun LandingScreenContent(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(tx.category, fontWeight = FontWeight.Medium, color = SlateInk, fontSize = 15.sp)
-                                    Text(tx.date, style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                                    Text(com.farm.hisab.ui.components.formatDateDdMmYyyy(tx.date), style = MaterialTheme.typography.labelSmall, color = MutedInk)
                                 }
                                 Text(
-                                    text = "${if (isIncome) "+" else "-"}₹${tx.totalAmount.toInt()}",
+                                    text = com.farm.hisab.ui.components.formatInrSigned(tx.totalAmount, isIncome),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
                                     color = if (isIncome) ForestPrimary else AbsentRed
@@ -640,10 +739,28 @@ fun LandingScreenContent(
                                 ) {
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(alert.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SlateInk)
                                         Text(alert.message, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                                        if (alert.id.startsWith("crop_")) {
+                                            Surface(
+                                                modifier = Modifier
+                                                    .padding(top = 2.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { onMarkAlertDone(alert) },
+                                                color = PresentTint,
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "✓ ${strings.markDone}",
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = PresentGreen
+                                                )
+                                            }
+                                        }
                                     }
                                     IconButton(
                                         onClick = {

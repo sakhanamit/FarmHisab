@@ -31,6 +31,7 @@ fun CrewScreen(
     onAddWorker: () -> Unit = {}
 ) {
     val workers by viewModel.workers.collectAsState()
+    val strings = com.farm.hisab.LocalAppStrings.current
     val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var editingWorker by remember { mutableStateOf<Worker?>(null) }
@@ -78,7 +79,7 @@ fun CrewScreen(
                 ) {
                     Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Worker", fontWeight = FontWeight.SemiBold)
+                    Text(strings.addWorkerLabel, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -87,7 +88,7 @@ fun CrewScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search name or phone") },
+                placeholder = { Text(strings.searchWorkerHint) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = ForestPrimary) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),

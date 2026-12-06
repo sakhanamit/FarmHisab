@@ -410,17 +410,18 @@ fun FarmsScreen(
                                     modifier = Modifier.padding(start = 8.dp, end = 6.dp)
                                 ) {
                                     Text(
-                                        text = "${if (isIncome) "+" else "-"}₹${tx.totalAmount.toInt()}",
+                                        text = com.farm.hisab.ui.components.formatInrSigned(tx.totalAmount, isIncome),
                                         fontWeight = FontWeight.Bold,
                                         color = if (isIncome) PresentGreen else AbsentRed
                                     )
                                     Row {
                                         if (pending > 0.0) {
+                                            val strings = com.farm.hisab.LocalAppStrings.current
                                             TextButton(
                                                 onClick = { viewModel.settleTransaction(tx) },
                                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                             ) {
-                                                Text("Mark Paid", fontSize = 11.sp, color = PresentGreen)
+                                                Text(strings.markPaid, fontSize = 11.sp, color = PresentGreen)
                                             }
                                         }
                                         IconButton(onClick = { deletingTx = tx }, modifier = Modifier.size(30.dp)) {
@@ -618,12 +619,7 @@ fun FarmsListContent(
                     val netExpense = shareAdjustedAmount(rawExpense, farm)
                     val profit = netIncome - netExpense
                     val linkedCrops = activeCrops.filter { it.farmId == farm.id }
-                    val bgRes = when (linkedCrops.firstOrNull()?.cropName?.lowercase()) {
-                        "wheat" -> com.farm.hisab.R.drawable.farm_bg_1
-                        "sugarcane" -> com.farm.hisab.R.drawable.farm_bg_2
-                        "mustard" -> com.farm.hisab.R.drawable.farm_bg_3
-                        else -> com.farm.hisab.R.drawable.farm_bg_4
-                    }
+                    val cropStyle = com.farm.hisab.ui.components.farmCropVisualStyle(linkedCrops.firstOrNull()?.cropName)
 
                     Surface(
                         modifier = Modifier
@@ -631,11 +627,11 @@ fun FarmsListContent(
                             .clip(RoundedCornerShape(18.dp))
                             .clickable { onSelectFarm(farm.id) },
                         shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, CardBorder)
+                        border = BorderStroke(1.5.dp, cropStyle.accentColor.copy(alpha = 0.7f))
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
                             Image(
-                                painter = painterResource(id = bgRes),
+                                painter = painterResource(id = cropStyle.bgRes),
                                 contentDescription = farm.name,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.matchParentSize()
@@ -646,9 +642,9 @@ fun FarmsListContent(
                                     .background(
                                         Brush.verticalGradient(
                                             listOf(
-                                                Color(0xB80F172A),
-                                                Color(0x6B0F172A),
-                                                Color(0xCC0F172A)
+                                                cropStyle.topOverlay,
+                                                cropStyle.midOverlay,
+                                                cropStyle.bottomOverlay
                                             )
                                         )
                                     )
@@ -691,19 +687,19 @@ fun FarmsListContent(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    val strings = com.farm.hisab.LocalAppStrings.current
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = if (farm.tenure == "Shared") Color(0xD9D99B26) else Color(0x991E293B)
                                     ) {
                                         Text(
-                                            text = if (farm.tenure == "Shared") "Shared (${farm.sharePercent}%)" else farm.tenure,
+                                            text = if (farm.tenure == "Shared") "${strings.shared} (${farm.sharePercent}%)" else strings.owned,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = Color.White
                                         )
                                     }
-                                    val strings = com.farm.hisab.LocalAppStrings.current
                                     Text(
                                         text = "${linkedCrops.size} ${strings.activeCrops}",
                                         style = MaterialTheme.typography.labelMedium,
@@ -717,17 +713,19 @@ fun FarmsListContent(
                                 if (linkedCrops.isNotEmpty()) {
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         items(linkedCrops, key = { it.id }) { crop ->
+                                            val pillStyle = com.farm.hisab.ui.components.farmCropVisualStyle(crop.cropName)
                                             Surface(
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = Color(0xCC0F172A)
+                                                color = pillStyle.badgeBg,
+                                                border = BorderStroke(1.dp, pillStyle.accentColor.copy(alpha = 0.75f))
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                                 ) {
-                                                    CropVectorIcon(cropName = crop.cropName, tint = Color(0xFF6EE7B7), modifier = Modifier.size(14.dp))
-                                                    Text(crop.cropName, style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Medium)
+                                                    CropVectorIcon(cropName = crop.cropName, tint = pillStyle.accentColor, modifier = Modifier.size(15.dp))
+                                                    Text(crop.cropName, style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.Bold)
                                                 }
                                             }
                                         }
@@ -745,7 +743,7 @@ fun FarmsListContent(
                                 ) {
                                     val strings = com.farm.hisab.LocalAppStrings.current
                                     Text(
-                                        text = "${strings.netProfit}: ₹${profit.toInt()}",
+                                        text = "${strings.netProfit}: ${com.farm.hisab.ui.components.formatInr(profit)}",
                                         fontWeight = FontWeight.Bold,
                                         color = if (profit >= 0) Color(0xFF6EE7B7) else Color(0xFFFCA5A5)
                                     )
@@ -848,13 +846,38 @@ private fun FarmCropDetailCard(
                         }
                     }
                 }
+                val strings = com.farm.hisab.LocalAppStrings.current
+                val currentLang = LanguagePrefs.getLanguage(androidx.compose.ui.platform.LocalContext.current)
                 val meta = buildList {
-                    if (crop.sowingDate.isNotBlank()) add("Sown: ${com.farm.hisab.ui.components.formatDateDdMmYyyy(crop.sowingDate)}")
-                    if (crop.harvestDate.isNotBlank()) add("Harvest: ${com.farm.hisab.ui.components.formatDateDdMmYyyy(crop.harvestDate)}")
+                    if (crop.sowingDate.isNotBlank()) add("${strings.sownLabel}: ${com.farm.hisab.ui.components.formatDateDdMmYyyy(crop.sowingDate)}")
+                    if (crop.harvestDate.isNotBlank()) add("${strings.harvestLabel}: ${com.farm.hisab.ui.components.formatDateDdMmYyyy(crop.harvestDate)}")
                     if (crop.yieldQuintals > 0.0) add("Yield: ${crop.yieldQuintals} qtl")
                 }.joinToString(" • ")
                 if (meta.isNotBlank()) {
                     Text(meta, style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                }
+                if (dayCount != null && !crop.isArchived) {
+                    val nextMilestone = remember(crop.cropName, dayCount) {
+                        CropCycleTemplates.templateForCrop(crop.cropName)
+                            ?.milestones
+                            ?.firstOrNull { it.day >= dayCount }
+                    }
+                    if (nextMilestone != null) {
+                        val daysLeft = (nextMilestone.day - dayCount).coerceAtLeast(0)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (daysLeft <= 1) AmberTint else ForestTint,
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            Text(
+                                text = "${strings.nextCare}: Day ${nextMilestone.day} — ${nextMilestone.localizedAction(currentLang)}",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (daysLeft <= 1) HarvestAmber else ForestPrimary
+                            )
+                        }
+                    }
                 }
             }
             Row {

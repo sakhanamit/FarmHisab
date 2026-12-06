@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -74,13 +75,13 @@ fun KhataScreen(
                             Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = AmberTint) {
                                 Column(modifier = Modifier.padding(10.dp)) {
                                     Text("Udhar To Receive", style = MaterialTheme.typography.labelSmall, color = TemporaryOrange)
-                                    Text("₹${totalReceivable.toInt()}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = SlateInk)
+                                    Text(com.farm.hisab.ui.components.formatInr(totalReceivable), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = SlateInk)
                                 }
                             }
                             Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = AbsentTint) {
                                 Column(modifier = Modifier.padding(10.dp)) {
                                     Text("Pending To Pay", style = MaterialTheme.typography.labelSmall, color = AbsentRed)
-                                    Text("₹${totalPayable.toInt()}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = AbsentRed)
+                                    Text(com.farm.hisab.ui.components.formatInr(totalPayable), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = AbsentRed)
                                 }
                             }
                         }
@@ -117,9 +118,37 @@ fun KhataScreen(
                                     }
                                 }
                             }
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("To Receive: ₹${s.pendingReceivable.toInt()}", style = MaterialTheme.typography.labelMedium, color = ForestPrimary, fontWeight = FontWeight.Bold)
-                                Text("To Pay: ₹${s.pendingPayable.toInt()}", style = MaterialTheme.typography.labelMedium, color = AbsentRed, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("To Receive: ${com.farm.hisab.ui.components.formatInr(s.pendingReceivable)}", style = MaterialTheme.typography.labelMedium, color = ForestPrimary, fontWeight = FontWeight.Bold)
+                                Text("To Pay: ${com.farm.hisab.ui.components.formatInr(s.pendingPayable)}", style = MaterialTheme.typography.labelMedium, color = AbsentRed, fontWeight = FontWeight.Bold)
+                            }
+                            if (s.pendingReceivable > 0.0 || s.pendingPayable > 0.0) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val msg = buildString {
+                                            append("Namaste ${s.party.name},\n")
+                                            if (s.pendingReceivable > 0.0) {
+                                                append("Pending Udhar to receive: ${com.farm.hisab.ui.components.formatInr(s.pendingReceivable)}\n")
+                                            }
+                                            if (s.pendingPayable > 0.0) {
+                                                append("Pending balance to pay: ${com.farm.hisab.ui.components.formatInr(s.pendingPayable)}\n")
+                                            }
+                                            append("- Sent via FarmHisab")
+                                        }
+                                        com.farm.hisab.ui.components.shareToWhatsAppOrChooser(context, msg, s.party.phone)
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.Share, contentDescription = null, tint = PresentGreen, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("${strings.remindWhatsApp} (${strings.pendingUdhar})", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PresentGreen)
+                                }
                             }
                         }
                     }

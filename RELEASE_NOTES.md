@@ -1,4 +1,10 @@
-# FarmHisab v4.0 Release Notes
+# FarmHisab v4.1 Release Notes
+
+## What's New in v4.1
+- **Automated Crop Cycle Notification Engine & Weather Integration**: Predefined milestone schedules for **Wheat**, **Sugarcane**, **Mustard**, and **Paddy** (irrigation, fertilization, pesticide spray) calculated per farm plot from sowing dates, with a daily background service/scheduler (`CropCycleNotificationService` + `CropCycleCheckReceiver`) that sends localized push notifications naming the specific farm and action — and adjusts irrigation alerts for **local rain or frost forecasts** via Open-Meteo.
+- **Dedicated `My Crops` Page & `My Farms` Navigation**: Renamed the bottom navigation tab to **My Farms** for clarity, and added a dedicated **My Crops** page (accessible from Home's Quick Actions) showing all active crops across all farms with farm badges, day counters, **Next Care** milestones, and per-crop P/L.
+- **Farmer-First Home & Simplified Entry**: Added 1-tap **Quick Actions** (`+ Expense`, `+ Income`, `Labour`, `My Crops`) on Home, **✓ Mark Done** buttons on crop-cycle advisories, **Next Care** strips inside Crop Cards, **Indian comma formatting (`₹4,18,450`)** across all screens, quick expense chips (*Diesel, Urea/Khaad, Seed, Spray, Tractor, Labour*) + collapsible **More Details** in the Add Entry dialog, and **1-tap WhatsApp Udhar reminders** on Party cards.
+- **Full 5-Language Coverage**: Localized remaining labels (`Owned`, `Shared`, `Sown`, `Harvest`, `Mark Paid`, `Farm/Labour Reports`, `All Time/This Month`, `Add Worker`) across `English`, `हिन्दी`, `ગુજરાતી`, `मराठी`, and `ਪੰਜਾਬੀ`.
 
 ## What's New in v4.0
 - **Figma Design System & Stylish Icon Kit**: Redesigned with a unified Light & Dark theme (`#FAF7F2` / `#0F141A` canvas, `#1B365D` / `#5B8DEF` brand navy, `#0F766E` / `#2DD4BF` income teal, `#C85A32` / `#FB8C66` expense terracotta, `#D99B26` / `#F5B841` harvest amber), pill-badge bottom navigation, and custom vector icons for Sugarcane, Wheat, Paddy/Rice, Mustard, Potato, and Vegetables.
