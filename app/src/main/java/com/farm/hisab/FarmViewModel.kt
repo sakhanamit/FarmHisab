@@ -415,6 +415,47 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
         val clampedPaid = tx.paidAmount.coerceIn(0.0, tx.totalAmount)
         dao.saveTransaction(tx.copy(partyId = resolvedPartyId, paidAmount = clampedPaid))
     }
+
+    fun saveExpenseWithCrewSync(
+        tx: FarmTransaction,
+        worker: Worker?,
+        accountName: String?
+    ) = viewModelScope.launch(Dispatchers.IO) {
+        if (tx.totalAmount <= 0.0) return@launch
+        var resolvedPartyId = tx.partyId
+        val trimmed = accountName?.trim().orEmpty()
+        if (resolvedPartyId == null && trimmed.isNotBlank()) {
+            val existing = dao.getAllParties().firstOrNull()
+                ?.find { it.name.equals(trimmed, ignoreCase = true) }
+            resolvedPartyId = existing?.id ?: dao.saveParty(Party(name = trimmed, role = "SHOPKEEPER")).toInt()
+        }
+        val clampedPaid = tx.paidAmount.coerceIn(0.0, tx.totalAmount)
+        val noteWithCrew = if (worker != null) {
+            val base = tx.notes.trim()
+            if (base.isBlank()) "Crew: ${worker.name}" else "Crew: ${worker.name} • $base"
+        } else tx.notes
+        dao.saveTransaction(tx.copy(partyId = resolvedPartyId, paidAmount = clampedPaid, notes = noteWithCrew))
+
+        if (worker != null) {
+            val existingLogs = dao.getLogsForDate(tx.date).firstOrNull() ?: emptyList()
+            val existing = existingLogs.find { it.workerId == worker.id }
+            val updatedLog = if (existing != null) {
+                existing.copy(
+                    advancePaid = existing.advancePaid + clampedPaid,
+                    notes = if (existing.notes.isBlank()) tx.category else "${existing.notes}; ${tx.category}"
+                )
+            } else {
+                DailyLog(
+                    date = tx.date,
+                    workerId = worker.id,
+                    attendance = 1.0,
+                    advancePaid = clampedPaid,
+                    notes = tx.category
+                )
+            }
+            dao.saveLog(updatedLog)
+        }
+    }
     fun settleTransaction(tx: FarmTransaction) = viewModelScope.launch(Dispatchers.IO) {
         dao.updateTransaction(tx.copy(paidAmount = tx.totalAmount, paymentStatus = "PAID"))
     }

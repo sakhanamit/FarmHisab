@@ -414,34 +414,44 @@ internal fun CropVectorIcon(
                 }
                 drawPath(leaf, tint, style = stroke)
             }
-            n.contains("wheat") || n.contains("gehu") || n.contains("barley") -> {
-                // Wheat stalk with braided grain kernels
+            n.contains("wheat") || n.contains("gehu") || n.contains("kanak") || n.contains("barley") -> {
+                // Wheat stalk with braided grain kernels & whiskers
                 drawLine(tint, Offset(w * 0.50f, h * 0.92f), Offset(w * 0.50f, h * 0.16f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
                 listOf(0.24f, 0.39f, 0.54f).forEach { y ->
-                    drawOval(tint, topLeft = Offset(w * 0.28f, h * y), size = Size(w * 0.18f, h * 0.12f))
-                    drawOval(tint, topLeft = Offset(w * 0.54f, h * y), size = Size(w * 0.18f, h * 0.12f))
+                    drawOval(tint, topLeft = Offset(w * 0.25f, h * y), size = Size(w * 0.20f, h * 0.12f))
+                    drawOval(tint, topLeft = Offset(w * 0.55f, h * y), size = Size(w * 0.20f, h * 0.12f))
                 }
-                drawOval(tint, topLeft = Offset(w * 0.42f, h * 0.08f), size = Size(w * 0.16f, h * 0.14f))
+                drawOval(tint, topLeft = Offset(w * 0.41f, h * 0.08f), size = Size(w * 0.18f, h * 0.14f))
+                drawLine(tint, Offset(w * 0.50f, h * 0.08f), Offset(w * 0.38f, h * 0.02f), strokeWidth = w * 0.05f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.50f, h * 0.08f), Offset(w * 0.62f, h * 0.02f), strokeWidth = w * 0.05f, cap = StrokeCap.Round)
             }
-            n.contains("paddy") || n.contains("rice") || n.contains("dhan") -> {
+            n.contains("paddy") || n.contains("rice") || n.contains("dhan") || n.contains("basmati") -> {
                 // Drooping rice panicle with hanging grains
                 val stem = Path().apply {
-                    moveTo(w * 0.32f, h * 0.90f)
-                    quadraticTo(w * 0.34f, h * 0.24f, w * 0.74f, h * 0.30f)
+                    moveTo(w * 0.30f, h * 0.90f)
+                    quadraticTo(w * 0.34f, h * 0.22f, w * 0.76f, h * 0.30f)
                 }
                 drawPath(stem, tint, style = stroke)
                 listOf(0.45f to 0.28f, 0.58f to 0.36f, 0.70f to 0.46f, 0.78f to 0.58f).forEach { (gx, gy) ->
                     drawOval(tint, topLeft = Offset(w * (gx - 0.06f), h * gy), size = Size(w * 0.12f, h * 0.16f))
                 }
             }
-            n.contains("mustard") || n.contains("sarson") -> {
+            n.contains("mustard") || n.contains("sarson") || n.contains("rai") -> {
                 // 4-petal mustard blossom cluster + stem
-                drawLine(tint, Offset(w * 0.50f, h * 0.90f), Offset(w * 0.50f, h * 0.48f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
-                val r = w * 0.12f
-                drawCircle(tint, radius = r, center = Offset(w * 0.50f, h * 0.24f))
-                drawCircle(tint, radius = r, center = Offset(w * 0.34f, h * 0.38f))
-                drawCircle(tint, radius = r, center = Offset(w * 0.66f, h * 0.38f))
+                drawLine(tint, Offset(w * 0.50f, h * 0.92f), Offset(w * 0.50f, h * 0.48f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+                val r = w * 0.13f
+                drawCircle(tint, radius = r, center = Offset(w * 0.50f, h * 0.22f))
+                drawCircle(tint, radius = r, center = Offset(w * 0.32f, h * 0.37f))
+                drawCircle(tint, radius = r, center = Offset(w * 0.68f, h * 0.37f))
                 drawCircle(tint, radius = r, center = Offset(w * 0.50f, h * 0.50f))
+                drawCircle(Color.White.copy(alpha = 0.85f), radius = w * 0.06f, center = Offset(w * 0.50f, h * 0.36f))
+            }
+            n.contains("cotton") || n.contains("kapas") -> {
+                // 3-lobe fluffy cotton boll on stem
+                drawLine(tint, Offset(w * 0.50f, h * 0.90f), Offset(w * 0.50f, h * 0.55f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+                drawCircle(tint, radius = w * 0.18f, center = Offset(w * 0.36f, h * 0.42f))
+                drawCircle(tint, radius = w * 0.18f, center = Offset(w * 0.64f, h * 0.42f))
+                drawCircle(tint, radius = w * 0.18f, center = Offset(w * 0.50f, h * 0.26f))
             }
             n.contains("potato") || n.contains("aloo") -> {
                 // Clustered potato tubers

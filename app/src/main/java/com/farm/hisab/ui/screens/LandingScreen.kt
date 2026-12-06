@@ -101,6 +101,7 @@ fun LandingScreen(
 
     var quickAddType by remember { mutableStateOf<String?>(null) }
     val parties by viewModel.parties.collectAsState()
+    val workers by viewModel.workers.collectAsState()
     val categories by viewModel.categories.collectAsState()
 
     LandingScreenContent(
@@ -133,11 +134,16 @@ fun LandingScreen(
             farms = farms,
             crops = activeCrops.map { it.crop },
             parties = parties,
+            workers = workers,
             categories = categories,
             onAddCustomCategory = { viewModel.addCustomCategory(it) },
             onDismiss = { quickAddType = null },
             onSave = { tx, newAccountName ->
                 viewModel.saveTransactionWithAutoAccount(tx, newAccountName)
+                quickAddType = null
+            },
+            onSaveExpenseWithCrew = { tx, worker, newAccountName ->
+                viewModel.saveExpenseWithCrewSync(tx, worker, newAccountName)
                 quickAddType = null
             }
         )
