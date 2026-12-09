@@ -4,12 +4,12 @@
 
 **Complete offline-first Android ledger for farm income, expenses, crops, contracts, party khata, and labour payroll.**
 
-[![Release](https://img.shields.io/badge/Release-v4.1-1B365D?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.1)
+[![Release](https://img.shields.io/badge/Release-v4.2-1B365D?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.2)
 [![Platform](https://img.shields.io/badge/Android-API%2026%2B-0F766E?style=flat-square&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-294D82?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Room](https://img.shields.io/badge/Database-Room%20SQLite-D99B26?style=flat-square)](https://developer.android.com/training/data-storage/room)
 
-[**Download v4.1 APK (5.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
+[**Download v4.2 APK (5.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
 
 </div>
 
@@ -21,7 +21,17 @@
 
 ---
 
-## Key Features (v4.1)
+## What's New in v4.2
+
+- **Decoupled Farm Book & Daily Book (Khata)**: Separate selectable tabs for **Farm Book** (plot-linked income, expenses & yields) and **Daily Book** (general overheads), with completely isolated accounting, entry forms, and PDF/screen reports.
+- **Streamlined Daily Book Expense Entry**: Simplified `Date → Amount → Description` flow with automatic **Crew** and **Saved Category** suggestions as you type.
+- **Home Shortcuts**: Moved **Parties** and **Reports** directly to the Home page and removed the Daily Book Overheads card from Home.
+- **Crop Cycle & Sugarcane Scouting Gate**: Relative crop age (`Current Date - Sowing Date`), stage thresholds for Wheat, Sugarcane, Mustard, Moong/Pulses, and Paddy, plus a `field_scouted_flag` database gate (`Needs Scouting` / `Scouted ✓` badge in My Crops) before Sugarcane pesticide alerts.
+- **Labour & UI Fixes**: Crew advance payments no longer auto-mark workers as Present; removed `Drivers` filter chip; fixed `Monthly Hisab` tab clipping and `Add Worker` FAB overlap.
+
+---
+
+## Key Features (v4.2)
 
 <table>
   <tr>

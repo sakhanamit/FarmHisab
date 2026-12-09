@@ -1,12 +1,17 @@
 package com.farm.hisab
 
-import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 enum class MilestoneType {
     IRRIGATION,
     FERTILIZATION,
-    PESTICIDE
+    PESTICIDE,
+    SCOUTING,
+    CULTIVATION,
+    HARVEST
 }
 
 enum class IrrigationAdjustment {
@@ -17,6 +22,7 @@ enum class IrrigationAdjustment {
 
 data class CropMilestone(
     val day: Int,
+    val dayEnd: Int = day,
     val type: MilestoneType,
     val actionKey: String,
     val labelEn: String,
@@ -25,6 +31,8 @@ data class CropMilestone(
     val labelMr: String,
     val labelPa: String
 ) {
+    fun matchesAge(ageDays: Int): Boolean = ageDays in day..dayEnd
+
     fun localizedAction(language: AppLanguage): String = when (language) {
         AppLanguage.EN -> labelEn
         AppLanguage.HI -> labelHi
@@ -37,8 +45,11 @@ data class CropMilestone(
 data class CropCycleTemplate(
     val cropKey: String,
     val displayName: String,
-    val milestones: List<CropMilestone>
-)
+    val stageThresholds: List<CropMilestone>
+) {
+    /** Alias kept for existing callers. */
+    val milestones: List<CropMilestone> get() = stageThresholds
+}
 
 data class LocalWeatherForecast(
     val rainExpected: Boolean,
@@ -58,259 +69,229 @@ data class CropMilestoneAlert(
     val milestoneDay: Int,
     val type: MilestoneType,
     val irrigationAdjustment: IrrigationAdjustment,
+    val requiresScouting: Boolean = false,
     val title: String,
     val message: String,
     val severity: AlertSeverity
 )
 
 object CropCycleTemplates {
+    // 1. Wheat (Short Duration)
     val WHEAT = CropCycleTemplate(
         cropKey = "wheat",
         displayName = "Wheat",
-        milestones = listOf(
+        stageThresholds = listOf(
             CropMilestone(
-                day = 21,
+                day = 20,
+                dayEnd = 25,
                 type = MilestoneType.IRRIGATION,
-                actionKey = "wheat_cri_irrig",
-                labelEn = "First CRI-stage irrigation",
-                labelHi = "पहली सिंचाई (ताज जड़ अवस्था)",
-                labelGu = "પ્રથમ પિયત (તાજ મૂળ અવસ્થા)",
-                labelMr = "पहिले पाणी (मुकुट मूळ अवस्था)",
-                labelPa = "ਪਹਿਲੀ ਸਿੰਚਾਈ (ਤਾਜ ਜੜ੍ਹ ਅਵਸਥਾ)"
+                actionKey = "wheat_cri_irrig_urea",
+                labelEn = "CRI stage — Irrigation & Nitrogen top-dressing",
+                labelHi = "ताज जड़ (CRI) अवस्था — सिंचाई व नाइट्रोजन खाद डालें",
+                labelGu = "તાજ મૂળ (CRI) અવસ્થા — પિયત અને નાઇટ્રોજન ખાતર આપો",
+                labelMr = "मुकुट मूळ (CRI) अवस्था — सिंचन व नत्र खत द्या",
+                labelPa = "ਤਾਜ ਜੜ੍ਹ (CRI) ਅਵਸਥਾ — ਸਿੰਚਾਈ ਅਤੇ ਨਾਈਟ੍ਰੋਜਨ ਖਾਦ ਪਾਓ"
             ),
             CropMilestone(
-                day = 25,
-                type = MilestoneType.FERTILIZATION,
-                actionKey = "wheat_urea_1",
-                labelEn = "First Urea top-dressing",
-                labelHi = "पहली यूरिया खाद डालें",
-                labelGu = "પ્રથમ યુરિયા ખાતર આપો",
-                labelMr = "पहिले युरिया खत द्या",
-                labelPa = "ਪਹਿਲੀ ਯੂਰੀਆ ਖਾਦ ਪਾਓ"
-            ),
-            CropMilestone(
-                day = 42,
+                day = 40,
+                dayEnd = 45,
                 type = MilestoneType.IRRIGATION,
-                actionKey = "wheat_tiller_irrig",
-                labelEn = "Tillering-stage irrigation",
-                labelHi = "कल्ले निकलने की अवस्था पर सिंचाई",
-                labelGu = "ફૂટ અવસ્થાએ પિયત",
-                labelMr = "फुटवे अवस्थेत सिंचन",
-                labelPa = "ਸ਼ਾਖਾਵਾਂ ਨਿਕਲਣ ਸਮੇਂ ਸਿੰਚਾਈ"
+                actionKey = "wheat_tillering_irrig",
+                labelEn = "Tillering stage — Irrigation",
+                labelHi = "कल्ले अवस्था — सिंचाई करें",
+                labelGu = "ફૂટ અવસ્થા — પિયત આપો",
+                labelMr = "फुटवे अवस्था — सिंचन करा",
+                labelPa = "ਸ਼ਾਖਾਵਾਂ ਨਿਕਲਣ ਸਮੇਂ — ਸਿੰਚਾਈ ਕਰੋ"
             ),
             CropMilestone(
-                day = 45,
-                type = MilestoneType.FERTILIZATION,
-                actionKey = "wheat_urea_2",
-                labelEn = "Second Urea top-dressing",
-                labelHi = "दूसरी यूरिया खाद डालें",
-                labelGu = "બીજું યુરિયા ખાતર આપો",
-                labelMr = "दुसरे युरिया खत द्या",
-                labelPa = "ਦੂਜੀ ਯੂਰੀਆ ਖਾਦ ਪਾਓ"
-            ),
-            CropMilestone(
-                day = 55,
-                type = MilestoneType.PESTICIDE,
-                actionKey = "wheat_pest_spray",
-                labelEn = "Aphid & yellow rust spray check",
-                labelHi = "माहू व पीला रतुआ कीट-नाशक जांच व स्प्रे",
-                labelGu = "મોલોમશી અને પીળા ગેરુ માટે છંટકાવ તપાસ",
-                labelMr = "मावा व पिवळा तांबेरा कीडनाशक फवारणी तपासणी",
-                labelPa = "ਤੇਲਾ ਅਤੇ ਪੀਲੀ ਕੁੰਗੀ ਲਈ ਸਪਰੇਅ ਜਾਂਚ"
-            ),
-            CropMilestone(
-                day = 65,
+                day = 80,
+                dayEnd = 90,
                 type = MilestoneType.IRRIGATION,
-                actionKey = "wheat_jointing_irrig",
-                labelEn = "Jointing-stage irrigation",
-                labelHi = "गांठ बनने की अवस्था पर सिंचाई",
-                labelGu = "ગાંઠ અવસ્થાએ પિયત",
-                labelMr = "कांडी अवस्थेत सिंचन",
-                labelPa = "ਗੰਢਾਂ ਬਣਨ ਸਮੇਂ ਸਿੰਚਾਈ"
-            ),
-            CropMilestone(
-                day = 85,
-                type = MilestoneType.IRRIGATION,
-                actionKey = "wheat_flowering_irrig",
-                labelEn = "Flowering-stage irrigation",
-                labelHi = "बाली व फूल अवस्था पर सिंचाई",
-                labelGu = "ફૂલ અવસ્થાએ પિયત",
-                labelMr = "फुलोरा अवस्थेत सिंचन",
-                labelPa = "ਸਿੱਟੇ ਨਿਕਲਣ ਸਮੇਂ ਸਿੰਚਾਈ"
-            ),
-            CropMilestone(
-                day = 105,
-                type = MilestoneType.IRRIGATION,
-                actionKey = "wheat_milking_irrig",
-                labelEn = "Grain-filling irrigation",
-                labelHi = "दाना भरने (दुधिया अवस्था) पर सिंचाई",
-                labelGu = "દાણા ભરાવાની અવસ્થાએ પિયત",
-                labelMr = "दाणे भरण्याच्या अवस्थेत सिंचन",
-                labelPa = "ਦਾਣੇ ਭਰਨ ਸਮੇਂ ਸਿੰਚਾਈ"
-            )
-        )
-    )
-
-    val SUGARCANE = CropCycleTemplate(
-        cropKey = "sugarcane",
-        displayName = "Sugarcane",
-        milestones = listOf(
-            CropMilestone(
-                day = 15,
-                type = MilestoneType.IRRIGATION,
-                actionKey = "cane_germ_irrig",
-                labelEn = "Light germination irrigation",
-                labelHi = "अंकुरण के लिए हल्की सिंचाई",
-                labelGu = "અંકુરણ માટે હળવું પિયત",
-                labelMr = "उगवणीसाठी हलके सिंचन",
-                labelPa = "ਉਗਣ ਲਈ ਹਲਕੀ ਸਿੰਚਾਈ"
-            ),
-            CropMilestone(
-                day = 21,
-                type = MilestoneType.IRRIGATION,
-                actionKey = "cane_21d_irrig",
-                labelEn = "21-day establishment irrigation",
-                labelHi = "21 दिन पर जड़ मजबूती सिंचाई",
-                labelGu = "21 દિવસે મૂળ મજબૂતી માટે પિયત",
-                labelMr = "21 दिवसांनी मुळे धरण्यासाठी सिंचन",
-                labelPa = "21 ਦਿਨਾਂ ਤੇ ਜੜ੍ਹ ਮਜ਼ਬੂਤੀ ਲਈ ਸਿੰਚਾਈ"
-            ),
-            CropMilestone(
-                day = 30,
-                type = MilestoneType.FERTILIZATION,
-                actionKey = "cane_fert_1",
-                labelEn = "First Nitrogen & Potash fertilization",
-                labelHi = "पहली नाइट्रोजन व पोटाश खाद डालें",
-                labelGu = "પ્રથમ નાઇટ્રોજન અને પોટાશ ખાતર આપો",
-                labelMr = "पहिले नत्र व पालाश खत द्या",
-                labelPa = "ਪਹਿਲੀ ਨਾਈਟ੍ਰੋਜਨ ਅਤੇ ਪੋਟਾਸ਼ ਖਾਦ ਪਾਓ"
-            ),
-            CropMilestone(
-                day = 45,
-                type = MilestoneType.PESTICIDE,
-                actionKey = "cane_shoot_borer",
-                labelEn = "Early shoot borer inspection & spray",
-                labelHi = "अगेती तना छेदक कीट जांच व स्प्रे",
-                labelGu = "અગેતરા ગાભમારા માટે દવા છંટકાવ તપાસ",
-                labelMr = "खोडकीड तपासणी व कीटकनाशक फवारणी",
-                labelPa = "ਅਗੇਤੇ ਗੜੂੰਏਂ ਦੀ ਜਾਂਚ ਅਤੇ ਸਪਰੇਅ"
-            ),
-            CropMilestone(
-                day = 60,
-                type = MilestoneType.IRRIGATION,
-                actionKey = "cane_tiller_irrig",
-                labelEn = "Tillering-stage irrigation",
-                labelHi = "कल्ले अवस्था पर सिंचाई",
-                labelGu = "ફૂટ અવસ્થાએ પિયત",
-                labelMr = "फुटवे अवस्थेत सिंचन",
-                labelPa = "ਸ਼ਾਖਾਵਾਂ ਸਮੇਂ ਸਿੰਚਾਈ"
-            ),
-            CropMilestone(
-                day = 75,
-                type = MilestoneType.FERTILIZATION,
-                actionKey = "cane_fert_2",
-                labelEn = "Second Urea dose & earthing-up",
-                labelHi = "दूसरी यूरिया खाद व मिट्टी चढ़ाएं",
-                labelGu = "બીજું યુરિયા ખાતર અને પાળા ચઢાવો",
-                labelMr = "दुसरा युरिया हप्ता व भरणी करा",
-                labelPa = "ਦੂਜੀ ਯੂਰੀਆ ਖਾਦ ਅਤੇ ਮਿੱਟੀ ਚੜ੍ਹਾਓ"
-            ),
-            CropMilestone(
-                day = 90,
-                type = MilestoneType.IRRIGATION,
-                actionKey = "cane_growth_irrig",
-                labelEn = "Grand-growth irrigation",
-                labelHi = "तीव्र बढ़वार अवस्था पर सिंचाई",
-                labelGu = "વૃદ્ધિ અવસ્થાએ પિયત",
-                labelMr = "वाढीच्या अवस्थेत सिंचन",
-                labelPa = "ਤੇਜ਼ ਵਾਧੇ ਸਮੇਂ ਸਿੰਚਾਈ"
-            ),
-            CropMilestone(
-                day = 105,
-                type = MilestoneType.PESTICIDE,
-                actionKey = "cane_top_borer",
-                labelEn = "Top borer & pyrilla spray check",
-                labelHi = "चोटी बेधक व पायरिला कीट स्प्रे जांच",
-                labelGu = "ટોચ કોરી ખાનાર અને પાયરિલા છંટકાવ તપાસ",
-                labelMr = "शेंडा अळी व पायरिला फवारणी तपासणी",
-                labelPa = "ਚੋਟੀ ਦੇ ਗੜੂੰਏਂ ਅਤੇ ਪਾਈਰੀਲਾ ਸਪਰੇਅ ਜਾਂਚ"
+                actionKey = "wheat_jointing_milking_irrig",
+                labelEn = "Jointing / Milking — Critical Irrigation",
+                labelHi = "गांठ / दुधिया अवस्था — आवश्यक सिंचाई",
+                labelGu = "ગાંઠ / દૂધિયા અવસ્થા — મહત્વનું પિયત",
+                labelMr = "कांडी / दुधाळ अवस्था — महत्त्वाचे सिंचन",
+                labelPa = "ਗੰਢਾਂ / ਦੁੱਧ ਭਰਨ ਸਮੇਂ — ਜ਼ਰੂਰੀ ਸਿੰਚਾਈ"
             ),
             CropMilestone(
                 day = 120,
-                type = MilestoneType.IRRIGATION,
-                actionKey = "cane_mid_irrig",
-                labelEn = "Mid-season cane irrigation",
-                labelHi = "गन्ने की नियमित सिंचाई",
-                labelGu = "શેરડીનું નિયમિત પિયત",
-                labelMr = "ऊस नियमित सिंचन",
-                labelPa = "ਗੰਨੇ ਦੀ ਨਿਯਮਤ ਸਿੰਚਾਈ"
+                dayEnd = 135,
+                type = MilestoneType.HARVEST,
+                actionKey = "wheat_harvest_ready",
+                labelEn = "Harvest readiness check",
+                labelHi = "कटाई के लिए फसल तैयारी जांच",
+                labelGu = "લણણી માટે પાક તૈયારી તપાસ",
+                labelMr = "कापणी तयारी तपासणी",
+                labelPa = "ਵਾਢੀ ਦੀ ਤਿਆਰੀ ਜਾਂਚ"
             )
         )
     )
 
-    val MUSTARD = CropCycleTemplate(
-        cropKey = "mustard",
-        displayName = "Mustard",
-        milestones = listOf(
+    // 2. Sugarcane (Long Duration)
+    val SUGARCANE = CropCycleTemplate(
+        cropKey = "sugarcane",
+        displayName = "Sugarcane",
+        stageThresholds = listOf(
+            CropMilestone(
+                day = 0,
+                dayEnd = 2,
+                type = MilestoneType.FERTILIZATION,
+                actionKey = "cane_basal_npk",
+                labelEn = "Basal NPK application",
+                labelHi = "बुवाई पर बेसल NPK खाद डालें",
+                labelGu = "વાવણી સમયે બેઝલ NPK ખાતર આપો",
+                labelMr = "लागवडीवेळी बेसल NPK खत द्या",
+                labelPa = "ਬਿਜਾਈ ਸਮੇਂ ਬੇਸਲ NPK ਖਾਦ ਪਾਓ"
+            ),
             CropMilestone(
                 day = 20,
-                type = MilestoneType.FERTILIZATION,
-                actionKey = "mustard_urea_1",
-                labelEn = "Thinning & first Urea top-dressing",
-                labelHi = "छंटाई व पहली यूरिया खाद डालें",
-                labelGu = "પારવણી અને પ્રથમ યુરિયા ખાતર આપો",
-                labelMr = "विरळणी व पहिले युरिया खत द्या",
-                labelPa = "ਵਿਰਲਾ ਕਰਨਾ ਅਤੇ ਪਹਿਲੀ ਯੂਰੀਆ ਖਾਦ"
+                dayEnd = 22,
+                type = MilestoneType.IRRIGATION,
+                actionKey = "cane_establishment_irrig",
+                labelEn = "Establishment irrigation",
+                labelHi = "अंकुरण व जड़ मजबूती सिंचाई",
+                labelGu = "અંકુરણ અને મૂળ મજબૂતી પિયત",
+                labelMr = "उगवण व मूळ मजबुती सिंचन",
+                labelPa = "ਉਗਣ ਅਤੇ ਜੜ੍ਹ ਮਜ਼ਬੂਤੀ ਲਈ ਸਿੰਚਾਈ"
             ),
             CropMilestone(
                 day = 30,
-                type = MilestoneType.IRRIGATION,
-                actionKey = "mustard_branch_irrig",
-                labelEn = "Pre-flowering / branching irrigation",
-                labelHi = "फूल व शाखा अवस्था पर पहली सिंचाई",
-                labelGu = "ફૂલ પહેલાં / ડાળી અવસ્થાએ પિયત",
-                labelMr = "फुलोरापूर्व व फांद्या अवस्थेत सिंचन",
-                labelPa = "ਫੁੱਲ ਆਉਣ ਤੋਂ ਪਹਿਲਾਂ ਸਿੰਚਾਈ"
-            ),
-            CropMilestone(
-                day = 45,
+                dayEnd = 45,
                 type = MilestoneType.PESTICIDE,
-                actionKey = "mustard_aphid_spray",
-                labelEn = "Aphid (Chepa) & sawfly spray check",
-                labelHi = "चेपा / माहू व आरा मक्खी कीट स्प्रे जांच",
-                labelGu = "મોલોમશી અને આરા માખી માટે છંટકાવ તપાસ",
-                labelMr = "मावा व करवत माशी फवारणी तपासणी",
-                labelPa = "ਚੇਪਾ / ਤੇਲਾ ਕੀੜੇ ਲਈ ਸਪਰੇਅ ਜਾਂਚ"
+                actionKey = "cane_shoot_borer_check",
+                labelEn = "Early shoot borer check & targeted spray",
+                labelHi = "अगेती तना छेदक कीट जांच व स्प्रे",
+                labelGu = "અગેતરા ગાભમારાની તપાસ અને છંટકાવ",
+                labelMr = "खोडकिडा तपासणी व कीटकनाशक फवारणी",
+                labelPa = "ਅਗੇਤੇ ਗੜੂੰਏਂ ਦੀ ਜਾਂਚ ਅਤੇ ਸਪਰੇਅ"
             ),
             CropMilestone(
-                day = 60,
-                type = MilestoneType.IRRIGATION,
-                actionKey = "mustard_pod_irrig",
-                labelEn = "Pod-formation irrigation",
-                labelHi = "फली बनते समय दूसरी सिंचाई",
-                labelGu = "શિંગો બનતી વખતે પિયત",
-                labelMr = "शेंगा भरण्याच्या अवस्थेत सिंचन",
-                labelPa = "ਫਲੀਆਂ ਬਣਨ ਸਮੇਂ ਸਿੰਚਾਈ"
+                day = 90,
+                dayEnd = 95,
+                type = MilestoneType.FERTILIZATION,
+                actionKey = "cane_earthing_nitrogen",
+                labelEn = "Earthing-up + Nitrogen split",
+                labelHi = "मिट्टी चढ़ाएं + नाइट्रोजन खाद डालें",
+                labelGu = "પાળા ચઢાવો + નાઇટ્રોજન ખાતર આપો",
+                labelMr = "भरणी करा + नत्र खताचा हप्ता द्या",
+                labelPa = "ਮਿੱਟੀ ਚੜ੍ਹਾਓ + ਨਾਈਟ੍ਰੋਜਨ ਖਾਦ ਪਾਓ"
             ),
             CropMilestone(
-                day = 75,
-                type = MilestoneType.PESTICIDE,
-                actionKey = "mustard_blight_spray",
-                labelEn = "Alternaria blight & aphid check",
-                labelHi = "झुलसा रोग व चेपा कीट जांच",
-                labelGu = "સુકારા અને મોલોમશી રોગ તપાસ",
-                labelMr = "करपा रोग व मावा तपासणी",
-                labelPa = "ਝੁਲਸ ਰੋਗ ਅਤੇ ਤੇਲੇ ਦੀ ਜਾਂਚ"
+                day = 270,
+                dayEnd = 330,
+                type = MilestoneType.HARVEST,
+                actionKey = "cane_maturation_surveillance",
+                labelEn = "Maturation surveillance & harvest planning",
+                labelHi = "गन्ना पकने की निगरानी व कटाई योजना",
+                labelGu = "શેરડી પાકવાની દેખરેખ અને લણણી આયોજન",
+                labelMr = "ऊस पक्वता निरीक्षण व तोडणी नियोजन",
+                labelPa = "ਗੰਨੇ ਦੇ ਪੱਕਣ ਦੀ ਨਿਗਰਾਨੀ ਅਤੇ ਕਟਾਈ ਯੋਜਨਾ"
             )
         )
     )
 
+    // 3. Mustard
+    val MUSTARD = CropCycleTemplate(
+        cropKey = "mustard",
+        displayName = "Mustard",
+        stageThresholds = listOf(
+            CropMilestone(
+                day = 20,
+                dayEnd = 25,
+                type = MilestoneType.CULTIVATION,
+                actionKey = "mustard_thinning",
+                labelEn = "Thinning of crowded seedlings",
+                labelHi = "सरसों की छंटाई (विरलीकरण) करें",
+                labelGu = "રાયડાની પારવણી કરો",
+                labelMr = "मोहरीची विरळणी करा",
+                labelPa = "ਸਰ੍ਹੋਂ ਨੂੰ ਵਿਰਲਾ ਕਰੋ"
+            ),
+            CropMilestone(
+                day = 30,
+                dayEnd = 35,
+                type = MilestoneType.IRRIGATION,
+                actionKey = "mustard_irrig_nitrogen",
+                labelEn = "Irrigation + Nitrogen top-dressing",
+                labelHi = "सिंचाई + नाइट्रोजन खाद डालें",
+                labelGu = "પિયત + નાઇટ્રોજન ખાતર આપો",
+                labelMr = "सिंचन + नत्र खत द्या",
+                labelPa = "ਸਿੰਚਾਈ + ਨਾਈਟ੍ਰੋਜਨ ਖਾਦ ਪਾਓ"
+            ),
+            CropMilestone(
+                day = 65,
+                dayEnd = 75,
+                type = MilestoneType.PESTICIDE,
+                actionKey = "mustard_aphid_pesticide",
+                labelEn = "Aphid scouting + targeted pesticide spray",
+                labelHi = "चेपा/माहू जांच + लक्षित कीटनाशक स्प्रे",
+                labelGu = "મોલોમશી તપાસ + લક્ષિત દવા છંટકાવ",
+                labelMr = "मावा पाहणी + कीटकनाशक फवारणी",
+                labelPa = "ਚੇਪਾ/ਤੇਲਾ ਜਾਂਚ + ਕੀਟਨਾਸ਼ਕ ਸਪਰੇਅ"
+            ),
+            CropMilestone(
+                day = 110,
+                dayEnd = 125,
+                type = MilestoneType.HARVEST,
+                actionKey = "mustard_harvest",
+                labelEn = "Pod maturity & harvest",
+                labelHi = "फली पकने पर कटाई",
+                labelGu = "શિંગો પાકતા લણણી",
+                labelMr = "शेंगा पक्व होऊन कापणी",
+                labelPa = "ਫਲੀਆਂ ਪੱਕਣ ਤੇ ਵਾਢੀ"
+            )
+        )
+    )
+
+    // 4. Moong / Pulses
+    val MOONG = CropCycleTemplate(
+        cropKey = "moong",
+        displayName = "Moong / Pulses",
+        stageThresholds = listOf(
+            CropMilestone(
+                day = 15,
+                dayEnd = 20,
+                type = MilestoneType.CULTIVATION,
+                actionKey = "moong_weed_mgmt",
+                labelEn = "Weed management & hoeing",
+                labelHi = "निराई-गुड़ाई व खरपतवार नियंत्रण",
+                labelGu = "નીંદણ નિયંત્રણ અને ગોડ",
+                labelMr = "तण नियंत्रण व कोळपणी",
+                labelPa = "ਨਦੀਨਾਂ ਦੀ ਰੋਕਥਾਮ ਅਤੇ ਗੋਡੀ"
+            ),
+            CropMilestone(
+                day = 25,
+                dayEnd = 30,
+                type = MilestoneType.IRRIGATION,
+                actionKey = "moong_flower_irrig",
+                labelEn = "Irrigation + flower initiation care",
+                labelHi = "फूल आने की अवस्था पर सिंचाई",
+                labelGu = "ફૂલ આવવાની અવસ્થાએ પિયત",
+                labelMr = "फुलोरा अवस्थेत सिंचन",
+                labelPa = "ਫੁੱਲ ਆਉਣ ਸਮੇਂ ਸਿੰਚਾਈ"
+            ),
+            CropMilestone(
+                day = 60,
+                dayEnd = 70,
+                type = MilestoneType.HARVEST,
+                actionKey = "moong_pod_harvest",
+                labelEn = "Pod maturity & harvest",
+                labelHi = "फली पकने पर तुड़ाई/कटाई",
+                labelGu = "શિંગો પાકતા લણણી",
+                labelMr = "शेंगा पक्व होऊन काढणी",
+                labelPa = "ਫਲੀਆਂ ਪੱਕਣ ਤੇ ਤੁੜਾਈ/ਵਾਢੀ"
+            )
+        )
+    )
+
+    // 5. Paddy / Rice (retained for compatibility)
     val PADDY = CropCycleTemplate(
         cropKey = "paddy",
         displayName = "Paddy",
-        milestones = listOf(
+        stageThresholds = listOf(
             CropMilestone(
                 day = 14,
+                dayEnd = 16,
                 type = MilestoneType.IRRIGATION,
                 actionKey = "paddy_water_1",
                 labelEn = "Maintain 2-5 cm standing water",
@@ -321,6 +302,7 @@ object CropCycleTemplates {
             ),
             CropMilestone(
                 day = 21,
+                dayEnd = 24,
                 type = MilestoneType.FERTILIZATION,
                 actionKey = "paddy_urea_1",
                 labelEn = "First Urea top-dressing",
@@ -331,6 +313,7 @@ object CropCycleTemplates {
             ),
             CropMilestone(
                 day = 35,
+                dayEnd = 40,
                 type = MilestoneType.PESTICIDE,
                 actionKey = "paddy_borer_spray",
                 labelEn = "Stem borer & leaf folder spray check",
@@ -340,37 +323,8 @@ object CropCycleTemplates {
                 labelPa = "ਤਣਾ ਛੇਦਕ ਅਤੇ ਪੱਤਾ ਲਪੇਟ ਸੁੰਡੀ ਦੀ ਸਪਰੇਅ ਜਾਂਚ"
             ),
             CropMilestone(
-                day = 42,
-                type = MilestoneType.FERTILIZATION,
-                actionKey = "paddy_urea_2",
-                labelEn = "Panicle-initiation Urea & Zinc dose",
-                labelHi = "बाली अवस्था पर दूसरी यूरिया व जिंक डालें",
-                labelGu = "કંટી અવસ્થાએ યુરિયા અને ઝિંક આપો",
-                labelMr = "ओंबी अवस्थेत युरिया व झिंक द्या",
-                labelPa = "ਗੋਭ ਸਮੇਂ ਯੂਰੀਆ ਅਤੇ ਜ਼ਿੰਕ ਪਾਓ"
-            ),
-            CropMilestone(
-                day = 50,
-                type = MilestoneType.IRRIGATION,
-                actionKey = "paddy_boot_irrig",
-                labelEn = "Booting-stage irrigation",
-                labelHi = "गभोट अवस्था पर सिंचाई",
-                labelGu = "ગોભ અવસ્થાએ પિયત",
-                labelMr = "पोटरी अवस्थेत सिंचन",
-                labelPa = "ਗੋਭ ਅਵਸਥਾ ਸਮੇਂ ਸਿੰਚਾਈ"
-            ),
-            CropMilestone(
-                day = 65,
-                type = MilestoneType.PESTICIDE,
-                actionKey = "paddy_bph_spray",
-                labelEn = "Brown planthopper & blast spray check",
-                labelHi = "भूरा माहू व झोंका रोग स्प्रे जांच",
-                labelGu = "ભૂરા ચૂસિયા અને બ્લાસ્ટ રોગ છંટકાવ તપાસ",
-                labelMr = "तपकिरी तुडतुडे व करपा फवारणी तपासणी",
-                labelPa = "ਭੂਰੇ ਟਿੱਡੇ ਅਤੇ ਭੁਰੜ ਰੋਗ ਲਈ ਸਪਰੇਅ ਜਾਂਚ"
-            ),
-            CropMilestone(
                 day = 80,
+                dayEnd = 90,
                 type = MilestoneType.IRRIGATION,
                 actionKey = "paddy_grain_irrig",
                 labelEn = "Flowering & grain-filling irrigation",
@@ -382,7 +336,7 @@ object CropCycleTemplates {
         )
     )
 
-    val ALL: List<CropCycleTemplate> = listOf(WHEAT, SUGARCANE, MUSTARD, PADDY)
+    val ALL: List<CropCycleTemplate> = listOf(WHEAT, SUGARCANE, MUSTARD, MOONG, PADDY)
 
     fun templateForCrop(cropName: String): CropCycleTemplate? {
         val lower = cropName.trim().lowercase()
@@ -390,6 +344,7 @@ object CropCycleTemplates {
             lower.contains("wheat") || lower.contains("gehun") || lower.contains("kanak") -> WHEAT
             lower.contains("sugarcane") || lower.contains("cane") || lower.contains("ganna") -> SUGARCANE
             lower.contains("mustard") || lower.contains("sarson") || lower.contains("rai") -> MUSTARD
+            lower.contains("moong") || lower.contains("mung") || lower.contains("pulse") || lower.contains("dal") || lower.contains("urad") || lower.contains("chana") -> MOONG
             lower.contains("paddy") || lower.contains("rice") || lower.contains("dhan") || lower.contains("basmati") -> PADDY
             else -> null
         }
@@ -397,7 +352,27 @@ object CropCycleTemplates {
 }
 
 object CropCycleEvaluator {
-    private const val MILESTONE_WINDOW_DAYS = 1
+    /**
+     * Relative crop age: (Current Date - Sowing Date) in integer days.
+     * Day 0 = sowing date.
+     */
+    fun calculateCropAge(sowingDate: String, referenceMillis: Long = System.currentTimeMillis()): Int? {
+        val trimmed = sowingDate.trim()
+        if (trimmed.isBlank()) return null
+        val patterns = listOf("dd-MM-yyyy", "yyyy-MM-dd")
+        for (pattern in patterns) {
+            try {
+                val sdf = SimpleDateFormat(pattern, Locale.US)
+                sdf.isLenient = false
+                val parsed = sdf.parse(trimmed) ?: continue
+                val diffDays = TimeUnit.MILLISECONDS.toDays(referenceMillis - parsed.time).toInt()
+                return diffDays.coerceAtLeast(0)
+            } catch (_: Exception) {
+                // try next pattern
+            }
+        }
+        return null
+    }
 
     fun evaluateMilestones(
         crops: List<CropSeason>,
@@ -405,27 +380,27 @@ object CropCycleEvaluator {
         weather: LocalWeatherForecast? = null,
         referenceMillis: Long = System.currentTimeMillis(),
         language: AppLanguage = AppLanguage.EN,
-        windowDays: Int = MILESTONE_WINDOW_DAYS
+        windowDays: Int = 0
     ): List<CropMilestoneAlert> {
         val farmMap = farms.associateBy { it.id }
         val results = mutableListOf<CropMilestoneAlert>()
 
         crops.filter { !it.isArchived }.forEach { crop ->
-            val elapsedDays = SmartAlertsEngine.calculateCropDays(crop.sowingDate, referenceMillis) ?: return@forEach
+            val cropAge = calculateCropAge(crop.sowingDate, referenceMillis) ?: return@forEach
             val farmName = crop.farmId?.let { farmMap[it]?.name } ?: defaultFarmLabel(language)
             val template = CropCycleTemplates.templateForCrop(crop.cropName)
+            val milestones = template?.stageThresholds ?: fallbackMilestones(crop.cropName)
 
-            val milestones = template?.milestones ?: fallbackMilestones(crop.cropName)
-            val dueMilestone = milestones
-                .filter { elapsedDays in it.day..(it.day + windowDays) }
-                .minByOrNull { elapsedDays - it.day }
+            val dueMilestone = milestones.firstOrNull { m ->
+                cropAge in m.day..(m.dayEnd + windowDays)
+            }
 
             if (dueMilestone != null) {
                 results.add(
                     buildMilestoneAlert(
                         crop = crop,
                         farmName = farmName,
-                        elapsedDays = elapsedDays,
+                        cropAge = cropAge,
                         milestone = dueMilestone,
                         weather = weather,
                         language = language
@@ -442,6 +417,7 @@ object CropCycleEvaluator {
         return listOf(
             CropMilestone(
                 day = irrigInterval,
+                dayEnd = irrigInterval + 3,
                 type = MilestoneType.IRRIGATION,
                 actionKey = "generic_irrig_1",
                 labelEn = "Scheduled irrigation",
@@ -452,6 +428,7 @@ object CropCycleEvaluator {
             ),
             CropMilestone(
                 day = 22,
+                dayEnd = 25,
                 type = MilestoneType.FERTILIZATION,
                 actionKey = "generic_urea_1",
                 labelEn = "Urea / fertilizer top-dressing",
@@ -462,6 +439,7 @@ object CropCycleEvaluator {
             ),
             CropMilestone(
                 day = 35,
+                dayEnd = 40,
                 type = MilestoneType.PESTICIDE,
                 actionKey = "generic_pest_1",
                 labelEn = "Pest inspection & protective spray",
@@ -469,16 +447,6 @@ object CropCycleEvaluator {
                 labelGu = "જીવાત તપાસ અને છંટકાવ",
                 labelMr = "कीड तपासणी व फवारणी",
                 labelPa = "ਕੀੜੇ ਦੀ ਜਾਂਚ ਅਤੇ ਸਪਰੇਅ"
-            ),
-            CropMilestone(
-                day = irrigInterval * 2,
-                type = MilestoneType.IRRIGATION,
-                actionKey = "generic_irrig_2",
-                labelEn = "Second scheduled irrigation",
-                labelHi = "दूसरी नियमित सिंचाई",
-                labelGu = "બીજું નિયમિત પિયત",
-                labelMr = "दुसरे नियमित सिंचन",
-                labelPa = "ਦੂਜੀ ਨਿਯਮਤ ਸਿੰਚਾਈ"
             )
         )
     }
@@ -486,11 +454,42 @@ object CropCycleEvaluator {
     private fun buildMilestoneAlert(
         crop: CropSeason,
         farmName: String,
-        elapsedDays: Int,
+        cropAge: Int,
         milestone: CropMilestone,
         weather: LocalWeatherForecast?,
         language: AppLanguage
     ): CropMilestoneAlert {
+        val isSugarcane = CropCycleTemplates.templateForCrop(crop.cropName)?.cropKey == "sugarcane"
+        // CRITICAL RULE: For Sugarcane, verify field_scouted_flag before triggering any pesticide notification.
+        if (isSugarcane && milestone.type == MilestoneType.PESTICIDE && !crop.fieldScoutedFlag) {
+            return CropMilestoneAlert(
+                notificationId = "crop_${crop.id}_scouting_${milestone.day}",
+                cropId = crop.id,
+                cropName = crop.cropName,
+                farmName = farmName,
+                elapsedDays = cropAge,
+                milestoneDay = milestone.day,
+                type = MilestoneType.SCOUTING,
+                irrigationAdjustment = IrrigationAdjustment.NORMAL,
+                requiresScouting = true,
+                title = when (language) {
+                    AppLanguage.HI -> "दिन $cropAge: कीट सर्वेक्षण आवश्यक — $farmName"
+                    AppLanguage.GU -> "દિવસ $cropAge: જીવાત તપાસ જરૂરી — $farmName"
+                    AppLanguage.MR -> "दिवस $cropAge: कीड पाहणी आवश्यक — $farmName"
+                    AppLanguage.PA -> "ਦਿਨ $cropAge: ਕੀੜੇ ਦੀ ਜਾਂਚ ਜ਼ਰੂਰੀ — $farmName"
+                    AppLanguage.EN -> "Day $cropAge: Field Scouting Required — $farmName"
+                },
+                message = when (language) {
+                    AppLanguage.HI -> "$farmName में ${crop.cropName} पर किसी भी कीटनाशक स्प्रे से पहले अगेती तना छेदक कीट का खेत सर्वेक्षण करें।"
+                    AppLanguage.GU -> "$farmName ખાતે ${crop.cropName} પર કોઈપણ દવા છંટકાવ પહેલાં ગાભમારા જીવાતની ખેતરમાં તપાસ કરો."
+                    AppLanguage.MR -> "$farmName येथील ${crop.cropName} पिकावर कोणतीही फवारणी करण्यापूर्वी खोडकिडीची शेतात पाहणी करा."
+                    AppLanguage.PA -> "$farmName ਵਿੱਚ ${crop.cropName} ਤੇ ਕਿਸੇ ਵੀ ਸਪਰੇਅ ਤੋਂ ਪਹਿਲਾਂ ਅਗੇਤੇ ਗੜੂੰਏਂ ਦੀ ਖੇਤ ਵਿੱਚ ਜਾਂਚ ਕਰੋ।"
+                    AppLanguage.EN -> "Scout ${crop.cropName} at $farmName for early shoot borer first before triggering any pesticide application."
+                },
+                severity = AlertSeverity.WARNING
+            )
+        }
+
         val adjustment = when {
             milestone.type != MilestoneType.IRRIGATION || weather == null -> IrrigationAdjustment.NORMAL
             weather.rainExpected || weather.rainMm >= 5.0 -> IrrigationAdjustment.SKIP_FOR_RAIN
@@ -504,11 +503,11 @@ object CropCycleEvaluator {
                 val rainStr = "${weather!!.rainMm.roundToInt()}mm"
                 Triple(
                     when (language) {
-                        AppLanguage.HI -> "दिन $elapsedDays: बारिश की संभावना — सिंचाई टालें ($farmName)"
-                        AppLanguage.GU -> "દિવસ $elapsedDays: વરસાદની આગાહી — પિયત મુલતવી રાખો ($farmName)"
-                        AppLanguage.MR -> "दिवस $elapsedDays: पावसाचा अंदाज — सिंचन पुढे ढकला ($farmName)"
-                        AppLanguage.PA -> "ਦਿਨ $elapsedDays: ਮੀਂਹ ਦੀ ਸੰਭਾਵਨਾ — ਸਿੰਚਾਈ ਰੋਕੋ ($farmName)"
-                        AppLanguage.EN -> "Day $elapsedDays: Rain Forecast — Hold Irrigation ($farmName)"
+                        AppLanguage.HI -> "दिन $cropAge: बारिश की संभावना — सिंचाई टालें ($farmName)"
+                        AppLanguage.GU -> "દિવસ $cropAge: વરસાદની આગાહી — પિયત મુલતવી રાખો ($farmName)"
+                        AppLanguage.MR -> "दिवस $cropAge: पावसाचा अंदाज — सिंचन पुढे ढकला ($farmName)"
+                        AppLanguage.PA -> "ਦਿਨ $cropAge: ਮੀਂਹ ਦੀ ਸੰਭਾਵਨਾ — ਸਿੰਚਾਈ ਰੋਕੋ ($farmName)"
+                        AppLanguage.EN -> "Day $cropAge: Rain Forecast — Hold Irrigation ($farmName)"
                     },
                     when (language) {
                         AppLanguage.HI -> "$farmName में ${crop.cropName} की सिंचाई ($actionText) बारिश ($rainStr) के कारण रोकें और जल-निकासी तैयार रखें।"
@@ -524,11 +523,11 @@ object CropCycleEvaluator {
                 val tempStr = "${weather!!.minTempC.roundToInt()}°C"
                 Triple(
                     when (language) {
-                        AppLanguage.HI -> "दिन $elapsedDays: पाला चेतावनी — शाम को हल्की सिंचाई ($farmName)"
-                        AppLanguage.GU -> "દિવસ $elapsedDays: હિમ ચેતવણી — સાંજે હળવું પિયત ($farmName)"
-                        AppLanguage.MR -> "दिवस $elapsedDays: दव सतर्कता — संध्याकाळी हलके पाणी ($farmName)"
-                        AppLanguage.PA -> "ਦਿਨ $elapsedDays: ਕੋਹਰਾ ਚੇਤਾਵਨੀ — ਸ਼ਾਮ ਨੂੰ ਹਲਕੀ ਸਿੰਚਾਈ ($farmName)"
-                        AppLanguage.EN -> "Day $elapsedDays: Frost Risk ($tempStr) — Evening Irrigation ($farmName)"
+                        AppLanguage.HI -> "दिन $cropAge: पाला चेतावनी — शाम को हल्की सिंचाई ($farmName)"
+                        AppLanguage.GU -> "દિવસ $cropAge: હિમ ચેતવણી — સાંજે હળવું પિયત ($farmName)"
+                        AppLanguage.MR -> "दिवस $cropAge: दव सतर्कता — संध्याकाळी हलके पाणी ($farmName)"
+                        AppLanguage.PA -> "ਦਿਨ $cropAge: ਕੋਹਰਾ ਚੇਤਾਵਨੀ — ਸ਼ਾਮ ਨੂੰ ਹਲਕੀ ਸਿੰਚਾਈ ($farmName)"
+                        AppLanguage.EN -> "Day $cropAge: Frost Risk ($tempStr) — Evening Irrigation ($farmName)"
                     },
                     when (language) {
                         AppLanguage.HI -> "न्यूनतम तापमान $tempStr: $farmName में ${crop.cropName} को पाले से बचाने के लिए शाम को हल्की सिंचाई ($actionText) करें।"
@@ -563,22 +562,43 @@ object CropCycleEvaluator {
                         AppLanguage.PA -> "ਕੀਟਨਾਸ਼ਕ / ਸਪਰੇਅ"
                         AppLanguage.EN -> "Pesticide Spray"
                     }
+                    MilestoneType.SCOUTING -> when (language) {
+                        AppLanguage.HI -> "कीट सर्वेक्षण"
+                        AppLanguage.GU -> "જીવાત તપાસ"
+                        AppLanguage.MR -> "कीड पाहणी"
+                        AppLanguage.PA -> "ਕੀੜੇ ਦੀ ਜਾਂਚ"
+                        AppLanguage.EN -> "Field Scouting"
+                    }
+                    MilestoneType.CULTIVATION -> when (language) {
+                        AppLanguage.HI -> "फसल देखभाल"
+                        AppLanguage.GU -> "પાક સંભાળ"
+                        AppLanguage.MR -> "पीक काळजी"
+                        AppLanguage.PA -> "ਫ਼ਸਲ ਸੰਭਾਲ"
+                        AppLanguage.EN -> "Crop Care"
+                    }
+                    MilestoneType.HARVEST -> when (language) {
+                        AppLanguage.HI -> "कटाई तैयारी"
+                        AppLanguage.GU -> "લણણી તૈયારી"
+                        AppLanguage.MR -> "कापणी तयारी"
+                        AppLanguage.PA -> "ਵਾਢੀ ਤਿਆਰੀ"
+                        AppLanguage.EN -> "Harvest Readiness"
+                    }
                 }
-                val sev = if (milestone.type == MilestoneType.PESTICIDE) AlertSeverity.INFO else AlertSeverity.WARNING
+                val sev = if (milestone.type == MilestoneType.PESTICIDE || milestone.type == MilestoneType.HARVEST) AlertSeverity.INFO else AlertSeverity.WARNING
                 Triple(
                     when (language) {
-                        AppLanguage.HI -> "दिन $elapsedDays: $typeLabel — $farmName"
-                        AppLanguage.GU -> "દિવસ $elapsedDays: $typeLabel — $farmName"
-                        AppLanguage.MR -> "दिवस $elapsedDays: $typeLabel — $farmName"
-                        AppLanguage.PA -> "ਦਿਨ $elapsedDays: $typeLabel — $farmName"
-                        AppLanguage.EN -> "Day $elapsedDays: $typeLabel Due — $farmName"
+                        AppLanguage.HI -> "दिन $cropAge: $typeLabel — $farmName"
+                        AppLanguage.GU -> "દિવસ $cropAge: $typeLabel — $farmName"
+                        AppLanguage.MR -> "दिवस $cropAge: $typeLabel — $farmName"
+                        AppLanguage.PA -> "ਦਿਨ $cropAge: $typeLabel — $farmName"
+                        AppLanguage.EN -> "Day $cropAge: $typeLabel Due — $farmName"
                     },
                     when (language) {
-                        AppLanguage.HI -> "$farmName में ${crop.cropName} (दिन $elapsedDays): $actionText।"
-                        AppLanguage.GU -> "$farmName ખાતે ${crop.cropName} (દિવસ $elapsedDays): $actionText."
-                        AppLanguage.MR -> "$farmName येथील ${crop.cropName} (दिवस $elapsedDays): $actionText."
-                        AppLanguage.PA -> "$farmName ਵਿੱਚ ${crop.cropName} (ਦਿਨ $elapsedDays): $actionText।"
-                        AppLanguage.EN -> "${crop.cropName} at $farmName (Day $elapsedDays): $actionText."
+                        AppLanguage.HI -> "$farmName में ${crop.cropName} (दिन $cropAge): $actionText।"
+                        AppLanguage.GU -> "$farmName ખાતે ${crop.cropName} (દિવસ $cropAge): $actionText."
+                        AppLanguage.MR -> "$farmName येथील ${crop.cropName} (दिवस $cropAge): $actionText."
+                        AppLanguage.PA -> "$farmName ਵਿੱਚ ${crop.cropName} (ਦਿਨ $cropAge): $actionText।"
+                        AppLanguage.EN -> "${crop.cropName} at $farmName (Day $cropAge): $actionText."
                     },
                     sev
                 )
@@ -590,10 +610,11 @@ object CropCycleEvaluator {
             cropId = crop.id,
             cropName = crop.cropName,
             farmName = farmName,
-            elapsedDays = elapsedDays,
+            elapsedDays = cropAge,
             milestoneDay = milestone.day,
             type = milestone.type,
             irrigationAdjustment = adjustment,
+            requiresScouting = false,
             title = title,
             message = message,
             severity = severity

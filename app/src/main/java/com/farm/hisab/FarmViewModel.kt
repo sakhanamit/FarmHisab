@@ -459,6 +459,10 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
     fun settleTransaction(tx: FarmTransaction) = viewModelScope.launch(Dispatchers.IO) {
         dao.updateTransaction(tx.copy(paidAmount = tx.totalAmount, paymentStatus = "PAID"))
     }
+
+    fun setCropFieldScouted(cropId: Int, scouted: Boolean = true) = viewModelScope.launch(Dispatchers.IO) {
+        dao.updateFieldScoutedFlag(cropId, scouted)
+    }
     fun deleteTransaction(tx: FarmTransaction) = viewModelScope.launch(Dispatchers.IO) { dao.deleteTransaction(tx) }
 
     fun saveActivity(activity: FarmActivity) = viewModelScope.launch(Dispatchers.IO) { dao.saveActivity(activity) }

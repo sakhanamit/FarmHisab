@@ -142,9 +142,9 @@ fun MoreScreen(
                         badgeColor = ForestPrimary,
                         title = strings.appearance,
                         trailingText = when (themeMode) {
-                            "DARK" -> "Dark"
-                            "SYSTEM" -> "System"
-                            else -> "Light"
+                            "DARK" -> strings.themeDark
+                            "SYSTEM" -> strings.themeSystem
+                            else -> strings.themeLight
                         },
                         onClick = onCycleTheme
                     )

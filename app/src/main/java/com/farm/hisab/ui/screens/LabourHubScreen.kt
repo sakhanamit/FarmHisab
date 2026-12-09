@@ -66,7 +66,8 @@ fun LabourHubScreen(
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 softWrap = false,
-                                style = MaterialTheme.typography.labelMedium,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 color = if (active) ForestPrimary else MutedInk
                             )
@@ -91,16 +92,18 @@ fun LabourHubScreen(
             }
         }
 
-        ExtendedFloatingActionButton(
-            onClick = { showAddWorkerDialog = true },
-            icon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
-            text = { Text("Add Worker") },
-            containerColor = ForestPrimary,
-            contentColor = Color.White,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-        )
+        if (subTab == 2) {
+            ExtendedFloatingActionButton(
+                onClick = { showAddWorkerDialog = true },
+                icon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
+                text = { Text("Add Worker") },
+                containerColor = ForestPrimary,
+                contentColor = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+            )
+        }
     }
 
     if (showAddWorkerDialog) {

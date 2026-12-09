@@ -53,7 +53,8 @@ data class CropSeason(
     val sowingDate: String = "",
     val harvestDate: String = "",
     val isArchived: Boolean = false,
-    val yieldQuintals: Double = 0.0
+    val yieldQuintals: Double = 0.0,
+    @ColumnInfo(name = "field_scouted_flag") val fieldScoutedFlag: Boolean = false
 )
 
 // 5. Custom & Default Expense Categories
@@ -204,6 +205,9 @@ interface FarmDao {
     @Delete
     fun deleteCropSeason(crop: CropSeason)
 
+    @Query("UPDATE crop_seasons SET field_scouted_flag = :scouted WHERE id = :cropId")
+    fun updateFieldScoutedFlag(cropId: Int, scouted: Boolean)
+
     // Expense Categories
     @Query("SELECT * FROM expense_categories ORDER BY isCustom ASC, id ASC")
     fun getAllCategories(): Flow<List<ExpenseCategory>>
@@ -274,7 +278,7 @@ interface FarmDao {
         Contract::class,
         ContractDelivery::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class FarmDatabase : RoomDatabase() {
@@ -338,6 +342,12 @@ abstract class FarmDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `crop_seasons` ADD COLUMN `field_scouted_flag` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getDatabase(context: Context): FarmDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -345,7 +355,7 @@ abstract class FarmDatabase : RoomDatabase() {
                     FarmDatabase::class.java,
                     "farm_hisab_db"
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                 INSTANCE = instance
                 instance

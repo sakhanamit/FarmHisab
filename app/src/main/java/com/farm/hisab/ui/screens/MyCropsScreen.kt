@@ -24,6 +24,7 @@ import com.farm.hisab.*
 import com.farm.hisab.ui.components.*
 import com.farm.hisab.ui.theme.*
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MyCropsScreen(
     viewModel: FarmViewModel,
@@ -181,16 +182,15 @@ fun MyCropsScreen(
                                 }
 
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
+                                    FlowRow(
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
                                             text = "${crop.cropName} • ${crop.seasonName}",
                                             fontWeight = FontWeight.Bold,
                                             color = SlateInk,
-                                            maxLines = 2,
-                                            modifier = Modifier.weight(1f, fill = false)
+                                            maxLines = 2
                                         )
                                         if (dayCount != null && !crop.isArchived) {
                                             Surface(shape = RoundedCornerShape(6.dp), color = ForestTint) {
@@ -200,6 +200,28 @@ fun MyCropsScreen(
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = ForestPrimary,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                        val isSugarcane = crop.cropName.contains("Sugarcane", ignoreCase = true) ||
+                                            crop.cropName.contains("Ganna", ignoreCase = true)
+                                        if (isSugarcane && !crop.isArchived) {
+                                            val scouted = crop.fieldScoutedFlag
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = if (scouted) Color(0xFFE8F5E9) else AmberTint,
+                                                modifier = Modifier.clickable {
+                                                    viewModel.setCropFieldScouted(crop.id, !scouted)
+                                                }
+                                            ) {
+                                                Text(
+                                                    text = if (scouted) strings.scoutedLabel else strings.needsScoutingLabel,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (scouted) PresentGreen else HarvestAmber,
                                                     maxLines = 1,
                                                     softWrap = false
                                                 )

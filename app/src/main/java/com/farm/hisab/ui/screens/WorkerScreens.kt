@@ -254,7 +254,7 @@ fun WorkerRegisterScreen(
                 viewModel.saveLog(
                     date = dateStr,
                     workerId = worker.id,
-                    attendance = log?.attendance ?: 1.0,
+                    attendance = log?.attendance ?: 0.0,
                     advancePaid = amt,
                     notes = notes
                 )

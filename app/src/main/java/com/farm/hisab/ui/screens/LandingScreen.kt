@@ -54,6 +54,7 @@ fun LandingScreen(
     onOpenMyCrops: () -> Unit = {},
     onOpenFarmLedger: (Int) -> Unit,
     onOpenLabour: () -> Unit,
+    onOpenParties: () -> Unit = {},
     onOpenReports: () -> Unit,
     onOpenContracts: () -> Unit,
     onOpenBackup: () -> Unit,
@@ -116,6 +117,10 @@ fun LandingScreen(
         smartAlerts = smartAlerts,
         onDismissAlert = { id -> dismissedAlertIds = FarmBookPrefs.dismissAlert(context, id) },
         onMarkAlertDone = { alert ->
+            if (alert.id.contains("_scouting_")) {
+                val cropId = alert.id.removePrefix("crop_").substringBefore("_scouting_").toIntOrNull()
+                if (cropId != null) viewModel.setCropFieldScouted(cropId, true)
+            }
             dismissedAlertIds = FarmBookPrefs.dismissAlert(context, alert.id)
             android.widget.Toast.makeText(context, "${alert.title} ✓", android.widget.Toast.LENGTH_SHORT).show()
         },
@@ -124,6 +129,10 @@ fun LandingScreen(
         onNavigateTab = onNavigateTab,
         onOpenFarmLedger = onOpenFarmLedger,
         onOpenMyCrops = onOpenMyCrops,
+        contractFarmingEnabled = contractFarmingEnabled,
+        onOpenParties = onOpenParties,
+        onOpenReports = onOpenReports,
+        onOpenContracts = onOpenContracts,
         onOpenSettings = onOpenSettings
     )
 
@@ -168,6 +177,10 @@ fun LandingScreenContent(
     onNavigateTab: (Int) -> Unit = {},
     onOpenFarmLedger: (Int) -> Unit = {},
     onOpenMyCrops: () -> Unit = {},
+    contractFarmingEnabled: Boolean = false,
+    onOpenParties: () -> Unit = {},
+    onOpenReports: () -> Unit = {},
+    onOpenContracts: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
     var showBookMenu by remember { mutableStateOf(false) }
@@ -445,37 +458,43 @@ fun LandingScreenContent(
             }
         }
 
-        // 3. Daily Book Quick Summary (clean non-plot overheads card)
+        // 3. Home Shortcuts for Parties, Reports & Contracts (moved from Khata top tabs)
         item {
-            LedgerCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(8.dp, RoundedCornerShape(20.dp), spotColor = ForestPrimary.copy(alpha = 0.5f))
-                    .clickable { onNavigateTab(1) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onOpenParties() },
+                    color = SubtleSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, CardBorder)
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(strings.dailyBookOverheads, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = SlateInk)
-                        Text(
-                            strings.dailyBookOverheadsSubtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MutedInk
-                        )
+                    Row(
+                        modifier = Modifier.padding(vertical = 11.dp, horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(strings.navParties, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(
-                        text = com.farm.hisab.ui.components.formatInrSigned(dailyBookOverheads, isIncome = false),
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 16.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        color = AbsentRed
-                    )
+                }
+                Surface(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onOpenReports() },
+                    color = SubtleSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, CardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(vertical = 11.dp, horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Assessment, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(strings.navReports, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

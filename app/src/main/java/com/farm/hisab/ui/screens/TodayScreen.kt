@@ -252,7 +252,7 @@ fun TodayScreenContent(
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    listOf("ALL" to "All", "PERMANENT" to "Staff", "TEMPORARY" to "Daily", "DRIVER" to "Drivers").forEach { (key, label) ->
+                    listOf("ALL" to "All", "PERMANENT" to "Staff", "TEMPORARY" to "Daily").forEach { (key, label) ->
                         val active = filterType == key
                         Surface(
                             modifier = Modifier
@@ -398,7 +398,7 @@ fun TodayScreenContent(
                 onSaveLog(
                     selectedDate,
                     worker.id,
-                    log?.attendance ?: 1.0,
+                    log?.attendance ?: 0.0,
                     amount,
                     notes.ifBlank { "[$linkedName]" },
                     log?.overtimeHours ?: 0.0

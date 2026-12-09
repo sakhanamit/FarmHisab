@@ -108,6 +108,7 @@ fun FarmHisabApp(
     var currentScreen by remember { mutableStateOf("SPLASH") }
     var showSettingsCard by remember { mutableStateOf(false) }
     var selectedFarmLedgerId by remember { mutableStateOf<Int?>(null) }
+    var reportInitialBookMode by remember { mutableStateOf("FARM") }
     var showAddWorkerDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
@@ -278,6 +279,31 @@ fun FarmHisabApp(
                     }
                 }
             }
+            "PARTIES" -> {
+                BackHandler { currentScreen = "MAIN" }
+                Scaffold(
+                    containerColor = CanvasBg,
+                    topBar = {
+                        TopAppBar(
+                            title = { Text(strings.navParties, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary) },
+                            navigationIcon = {
+                                IconButton(onClick = { currentScreen = "MAIN" }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(containerColor = CardSurface)
+                        )
+                    }
+                ) { pad ->
+                    Box(modifier = Modifier.fillMaxSize().padding(pad)) {
+                        KhataScreen(
+                            viewModel = viewModel,
+                            contractFarmingEnabled = contractFarmingEnabled,
+                            onOpenContracts = { currentScreen = "CONTRACTS" }
+                        )
+                    }
+                }
+            }
             "REPORTS" -> {
                 BackHandler { currentScreen = "MAIN" }
                 Scaffold(
@@ -295,7 +321,7 @@ fun FarmHisabApp(
                     }
                 ) { pad ->
                     Box(modifier = Modifier.fillMaxSize().padding(pad)) {
-                        ReportsScreen(viewModel = viewModel)
+                        ReportsScreen(viewModel = viewModel, initialBookMode = reportInitialBookMode)
                     }
                 }
             }
@@ -448,7 +474,11 @@ fun FarmHisabApp(
                                         currentScreen = "FARMS"
                                     },
                                     onOpenLabour = { viewModel.setCurrentTab(3) },
-                                    onOpenReports = { currentScreen = "REPORTS" },
+                                    onOpenParties = { currentScreen = "PARTIES" },
+                                    onOpenReports = {
+                                        reportInitialBookMode = "FARM"
+                                        currentScreen = "REPORTS"
+                                    },
                                     onOpenContracts = { currentScreen = "CONTRACTS" },
                                     onOpenBackup = { showBackupDialog = true },
                                     onOpenHelp = { currentScreen = "WELCOME" },
@@ -458,7 +488,10 @@ fun FarmHisabApp(
                                     viewModel = viewModel,
                                     contractFarmingEnabled = contractFarmingEnabled,
                                     onOpenContracts = { currentScreen = "CONTRACTS" },
-                                    onOpenReportsFull = { currentScreen = "REPORTS" },
+                                    onOpenReportsFull = { mode ->
+                                        reportInitialBookMode = mode
+                                        currentScreen = "REPORTS"
+                                    },
                                     onOpenSettings = { showSettingsCard = true }
                                 )
                                 2 -> FarmsAndCropsHubScreen(

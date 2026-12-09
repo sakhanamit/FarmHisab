@@ -30,7 +30,10 @@ import com.farm.hisab.ui.components.*
 import com.farm.hisab.ui.theme.*
 
 @Composable
-fun ReportsScreen(viewModel: FarmViewModel) {
+fun ReportsScreen(
+    viewModel: FarmViewModel,
+    initialBookMode: String = "FARM"
+) {
     val strings = com.farm.hisab.LocalAppStrings.current
     var reportSection by remember { mutableIntStateOf(0) } // 0 = Farm Reports, 1 = Labour Reports
 
@@ -67,7 +70,7 @@ fun ReportsScreen(viewModel: FarmViewModel) {
         }
 
         if (reportSection == 0) {
-            FarmFinancialReportsContent(viewModel)
+            FarmFinancialReportsContent(viewModel = viewModel, initialBookMode = initialBookMode)
         } else {
             LabourReportsContent(viewModel)
         }
@@ -75,32 +78,35 @@ fun ReportsScreen(viewModel: FarmViewModel) {
 }
 
 @Composable
-private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
+private fun FarmFinancialReportsContent(
+    viewModel: FarmViewModel,
+    initialBookMode: String = "FARM"
+) {
     val allActiveTransactions by viewModel.activeTransactions.collectAsState()
     val cropProfits by viewModel.cropProfitSummaries.collectAsState()
     val farms by viewModel.farms.collectAsState()
     val parties by viewModel.parties.collectAsState()
     val context = LocalContext.current
 
+    var reportBookMode by remember(initialBookMode) { mutableStateOf(initialBookMode) } // "FARM" or "DAILY"
     var timeframe by remember { mutableStateOf("ALL") } // THIS_MONTH, 3M, YEAR, ALL, CUSTOM
-    var selectedAccountKey by remember { mutableStateOf("ALL") } // ALL, GENERAL, FARM_<id>, PARTY_<id>
+    var selectedAccountKey by remember { mutableStateOf("ALL") } // ALL, FARM_<id>, PARTY_<id>
     var accountMenuExpanded by remember { mutableStateOf(false) }
     val strings = com.farm.hisab.LocalAppStrings.current
-    val selectedAccountLabel = remember(selectedAccountKey, farms, parties, strings) {
+    val selectedAccountLabel = remember(selectedAccountKey, reportBookMode, farms, parties, strings) {
         when {
-            selectedAccountKey == "ALL" -> strings.allAccounts
-            selectedAccountKey == "GENERAL" -> strings.generalDailyBook
+            selectedAccountKey == "ALL" -> if (reportBookMode == "FARM") strings.farmBook else strings.dailyBook
             selectedAccountKey.startsWith("FARM_") -> {
                 val id = selectedAccountKey.removePrefix("FARM_").toIntOrNull()
                 val f = farms.find { it.id == id }
-                if (f != null) "${f.name}" else "Farm"
+                f?.name ?: "Farm"
             }
             selectedAccountKey.startsWith("PARTY_") -> {
                 val id = selectedAccountKey.removePrefix("PARTY_").toIntOrNull()
                 val p = parties.find { it.id == id }
-                if (p != null) "${p.name}" else "Party"
+                p?.name ?: "Party"
             }
-            else -> strings.allAccounts
+            else -> if (reportBookMode == "FARM") strings.farmBook else strings.dailyBook
         }
     }
     val currentMonthPrefix = viewModel.todayDateString.take(7)
@@ -111,7 +117,7 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
         mutableStateOf(com.farm.hisab.ui.components.formatDateDdMmYyyy(viewModel.todayDateString))
     }
 
-    val transactions = remember(allActiveTransactions, timeframe, customStart, customEnd, selectedAccountKey) {
+    val transactions = remember(allActiveTransactions, reportBookMode, timeframe, customStart, customEnd, selectedAccountKey) {
         val cal = java.util.Calendar.getInstance()
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
         val startDate: String? = when (timeframe) {
@@ -128,17 +134,21 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
             com.farm.hisab.ui.components.toIsoDateYyyyMmDd(customEnd).takeIf { it.length >= 10 }
         } else null
         allActiveTransactions.filter { tx ->
+            val matchesBook = if (reportBookMode == "FARM") {
+                tx.farmId != null || tx.cropSeasonId != null
+            } else {
+                tx.farmId == null && tx.cropSeasonId == null
+            }
             val txIso = com.farm.hisab.ui.components.toIsoDateYyyyMmDd(tx.date)
             val afterStart = startDate == null || txIso >= startDate
             val beforeEnd = endDate == null || txIso <= endDate
             val matchesAccount = when {
                 selectedAccountKey == "ALL" -> true
-                selectedAccountKey == "GENERAL" -> tx.farmId == null && tx.cropSeasonId == null
                 selectedAccountKey.startsWith("FARM_") -> tx.farmId == selectedAccountKey.removePrefix("FARM_").toIntOrNull()
                 selectedAccountKey.startsWith("PARTY_") -> tx.partyId == selectedAccountKey.removePrefix("PARTY_").toIntOrNull()
                 else -> true
             }
-            afterStart && beforeEnd && matchesAccount
+            matchesBook && afterStart && beforeEnd && matchesAccount
         }
     }
 
@@ -173,6 +183,38 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
             LedgerCard {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val strings = com.farm.hisab.LocalAppStrings.current
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SubtleSurface)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf("FARM" to strings.farmBook, "DAILY" to strings.dailyBook).forEach { (modeKey, label) ->
+                            val active = reportBookMode == modeKey
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        reportBookMode = modeKey
+                                        selectedAccountKey = "ALL"
+                                    },
+                                color = if (active) CardSurface else Color.Transparent,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) ForestPrimary else MutedInk
+                                )
+                            }
+                        }
+                    }
                     Text(strings.timeframeAnalytics, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = SlateInk)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(
@@ -236,58 +278,62 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                             onDismissRequest = { accountMenuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text(strings.allAccounts) },
+                                text = { Text(if (reportBookMode == "FARM") strings.farmBook else strings.dailyBook) },
                                 onClick = {
                                     selectedAccountKey = "ALL"
                                     accountMenuExpanded = false
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text(strings.generalDailyBook) },
-                                onClick = {
-                                    selectedAccountKey = "GENERAL"
-                                    accountMenuExpanded = false
+                            if (reportBookMode == "FARM") {
+                                farms.forEach { farm ->
+                                    DropdownMenuItem(
+                                        text = { Text("Farm: ${farm.name}") },
+                                        onClick = {
+                                            selectedAccountKey = "FARM_${farm.id}"
+                                            accountMenuExpanded = false
+                                        }
+                                    )
                                 }
-                            )
-                            farms.forEach { farm ->
-                                DropdownMenuItem(
-                                    text = { Text("Farm: ${farm.name}") },
-                                    onClick = {
-                                        selectedAccountKey = "FARM_${farm.id}"
-                                        accountMenuExpanded = false
-                                    }
-                                )
-                            }
-                            parties.forEach { party ->
-                                DropdownMenuItem(
-                                    text = { Text("Party: ${party.name}") },
-                                    onClick = {
-                                        selectedAccountKey = "PARTY_${party.id}"
-                                        accountMenuExpanded = false
-                                    }
-                                )
+                            } else {
+                                parties.forEach { party ->
+                                    DropdownMenuItem(
+                                        text = { Text("Party: ${party.name}") },
+                                        onClick = {
+                                            selectedAccountKey = "PARTY_${party.id}"
+                                            accountMenuExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        // 1. Season Profit & Loss / Farm Profit
+        // 1. Decoupled Book Profit & Loss
         item {
             LedgerCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Farm Profit & Loss", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = ForestPrimary)
+                        Text(
+                            if (reportBookMode == "FARM") "${strings.farmBook} • P&L" else "${strings.dailyBook} • Overheads",
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = ForestPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
                         TextButton(onClick = {
                             val lines = mutableListOf(
+                                "Book" to (if (reportBookMode == "FARM") strings.farmBook else strings.dailyBook),
                                 "Account" to selectedAccountLabel,
-                                "Total Income" to "₹${totalIncome.toInt()}",
-                                "Total Expense" to "₹${totalExpense.toInt()}",
-                                "Net Profit" to "₹${netProfit.toInt()}"
+                                "Total Income" to com.farm.hisab.ui.components.formatInr(totalIncome),
+                                "Total Expense" to com.farm.hisab.ui.components.formatInr(totalExpense),
+                                "Net Balance" to com.farm.hisab.ui.components.formatInr(netProfit)
                             )
-                            if (selectedAccountKey == "ALL") {
+                            if (reportBookMode == "FARM" && selectedAccountKey == "ALL") {
                                 cropProfits.forEach {
-                                    lines.add("${it.crop.cropName} (${it.crop.seasonName})" to "P/L ₹${it.profit.toInt()}")
+                                    lines.add("${it.crop.cropName} (${it.crop.seasonName})" to "P/L ${com.farm.hisab.ui.components.formatInr(it.profit)}")
                                 }
                             } else {
                                 transactions.forEach { tx ->
@@ -295,11 +341,12 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                                     lines.add("${com.farm.hisab.ui.components.formatDateDdMmYyyy(tx.date)} • ${tx.category}" to "${sign}₹${tx.totalAmount.toInt()}")
                                 }
                             }
-                            ReportExporter.shareFarmFinancialPdf(context, "Account Statement", selectedAccountLabel, lines)
+                            val title = if (reportBookMode == "FARM") "Farm Book Statement" else "Daily Book Statement"
+                            ReportExporter.shareFarmFinancialPdf(context, title, selectedAccountLabel, lines)
                         }) {
                             Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("PDF")
+                            Text("PDF", maxLines = 1, softWrap = false)
                         }
                     }
 
@@ -311,31 +358,34 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                         Text(strings.expense, color = MutedInk)
                         Text(com.farm.hisab.ui.components.formatInr(totalExpense), fontWeight = FontWeight.Bold, color = AbsentRed)
                     }
-                    val dailyBookOverheads = transactions
-                        .filter { it.farmId == null && it.cropSeasonId == null && it.type == "EXPENSE" }
-                        .sumOf { it.totalAmount }
-                    val farmOnlyNet = transactions
-                        .filter { it.farmId != null }
-                        .sumOf { if (it.type == "INCOME") it.totalAmount else -it.totalAmount }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Farm Plots Net", color = MutedInk, style = MaterialTheme.typography.labelMedium)
-                        Text("₹${farmOnlyNet.toInt()}", fontWeight = FontWeight.SemiBold, color = SlateInk)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Daily Book Overheads", color = MutedInk, style = MaterialTheme.typography.labelMedium)
-                        Text("-₹${dailyBookOverheads.toInt()}", fontWeight = FontWeight.SemiBold, color = AbsentRed)
+                    if (reportBookMode == "FARM") {
+                        val yieldQty = remember(cropProfits, transactions, selectedAccountKey) {
+                            val selectedFarmId = selectedAccountKey.removePrefix("FARM_").toIntOrNull()
+                            val fromCrops = cropProfits
+                                .filter { selectedFarmId == null || it.crop.farmId == selectedFarmId }
+                                .sumOf { it.crop.yieldQuintals }
+                            if (fromCrops > 0.0) fromCrops
+                            else transactions.filter { it.type == "INCOME" }.sumOf { it.quantity ?: 0.0 }
+                        }
+                        if (yieldQty > 0.0) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Total Yield", color = MutedInk, style = MaterialTheme.typography.labelMedium)
+                                Text("${String.format("%.1f", yieldQty)} qtl", fontWeight = FontWeight.SemiBold, color = ForestPrimary)
+                            }
+                        }
                     }
                     HorizontalDivider(color = CardBorder)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("True Net Balance", fontWeight = FontWeight.Bold, color = SlateInk)
-                        Text("₹${netProfit.toInt()}", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (netProfit >= 0) ForestPrimary else AbsentRed)
+                        Text(if (reportBookMode == "FARM") "Farm Net Profit" else "Daily Book Net", fontWeight = FontWeight.Bold, color = SlateInk)
+                        Text(com.farm.hisab.ui.components.formatInr(netProfit), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (netProfit >= 0) ForestPrimary else AbsentRed)
                     }
                 }
             }
         }
 
-        // 2. Crop Profitability (Fixed: show Farm Name in parentheses + Combined Crop Total)
-        item {
+        // 2. Crop Profitability (Farm Book only — decoupled from Daily Book)
+        if (reportBookMode == "FARM") {
+            item {
             val farmNameMap = remember(farms) { farms.associateBy({ it.id }, { it.name }) }
             val combinedByCrop = remember(cropProfits) {
                 cropProfits.groupBy { it.crop.cropName.trim() }
@@ -381,10 +431,11 @@ private fun FarmFinancialReportsContent(viewModel: FarmViewModel) {
                     }
                 }
             }
+            }
         }
 
-        // 4. Farm / Khet Profit (with Hide ₹0 inactive toggle ON by default)
-        if (farms.isNotEmpty()) {
+        // 4. Farm / Khet Profit (Farm Book only — decoupled from Daily Book)
+        if (reportBookMode == "FARM" && farms.isNotEmpty()) {
             item {
                 var hideZeroInactive by remember { mutableStateOf(true) }
                 val farmRows = remember(farms, transactions, hideZeroInactive) {
