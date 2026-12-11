@@ -70,7 +70,7 @@ fun LedgerCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val cardModifier = if (onClick != null) {
-        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)
     } else {
         modifier.fillMaxWidth()
     }
@@ -78,6 +78,7 @@ fun LedgerCard(
         modifier = cardModifier,
         shape = RoundedCornerShape(20.dp),
         color = containerColor,
+        border = BorderStroke(1.dp, CardBorder),
         shadowElevation = 0.dp
     ) {
         Column(content = content)

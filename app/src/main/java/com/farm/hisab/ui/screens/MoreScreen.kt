@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -192,15 +193,7 @@ fun MoreScreen(
                     )
                     IosInsetDivider()
                     IosSettingsRow(
-                        icon = Icons.AutoMirrored.Filled.MenuBook,
-                        badgeColor = HarvestAmber,
-                        title = strings.replayWelcome,
-                        subtitle = strings.replayWelcomeSubtitle,
-                        onClick = onOpenWelcome
-                    )
-                    IosInsetDivider()
-                    IosSettingsRow(
-                        icon = Icons.Default.HelpOutline,
+                        icon = Icons.AutoMirrored.Filled.HelpOutline,
                         badgeColor = ForestPrimary,
                         title = strings.helpFaq,
                         subtitle = strings.helpSubtitle,

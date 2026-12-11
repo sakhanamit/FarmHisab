@@ -662,6 +662,12 @@ fun AddFarmIncomeDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                com.farm.hisab.ui.components.MiniCalendarDateField(
+                    value = entryDate,
+                    onDateSelected = { entryDate = it },
+                    label = "Entry Date"
+                )
+
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(false to "Received", true to "Credit (Udhar)").forEach { (creditMode, label) ->
                         val active = isCredit == creditMode
@@ -842,13 +848,6 @@ fun AddFarmIncomeDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                             singleLine = true
-                        )
-                    }
-                    if (enforcedBookMode != "DAILY") {
-                        com.farm.hisab.ui.components.MiniCalendarDateField(
-                            value = entryDate,
-                            onDateSelected = { entryDate = it },
-                            label = "Entry Date"
                         )
                     }
                     if (parties.isNotEmpty()) {

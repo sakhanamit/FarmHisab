@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.*
@@ -155,6 +156,25 @@ private fun FarmFinancialReportsContent(
     val totalIncome = remember(transactions) { transactions.filter { it.type == "INCOME" }.sumOf { it.totalAmount } }
     val totalExpense = remember(transactions) { transactions.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount } }
     val netProfit = totalIncome - totalExpense
+
+    val statementEntries = remember(transactions) {
+        var runningBalance = 0.0
+        transactions
+            .sortedBy { com.farm.hisab.ui.components.toIsoDateYyyyMmDd(it.date) }
+            .map { tx ->
+                val credit = if (tx.type == "INCOME") tx.totalAmount else 0.0
+                val debit = if (tx.type != "INCOME") tx.totalAmount else 0.0
+                runningBalance += credit - debit
+                val note = if (tx.notes.isNotBlank()) " (${tx.notes})" else ""
+                ReportExporter.BankStatementEntry(
+                    date = com.farm.hisab.ui.components.formatDateDdMmYyyy(tx.date),
+                    particulars = "${tx.category}$note",
+                    credit = credit,
+                    debit = debit,
+                    balance = runningBalance
+                )
+            }
+    }
 
     val categoryTotals = remember(transactions) {
         transactions.filter { it.type == "EXPENSE" }
@@ -323,30 +343,35 @@ private fun FarmFinancialReportsContent(
                             color = ForestPrimary,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = {
-                            val lines = mutableListOf(
-                                "Book" to (if (reportBookMode == "FARM") strings.farmBook else strings.dailyBook),
-                                "Account" to selectedAccountLabel,
-                                "Total Income" to com.farm.hisab.ui.components.formatInr(totalIncome),
-                                "Total Expense" to com.farm.hisab.ui.components.formatInr(totalExpense),
-                                "Net Balance" to com.farm.hisab.ui.components.formatInr(netProfit)
-                            )
-                            if (reportBookMode == "FARM" && selectedAccountKey == "ALL") {
-                                cropProfits.forEach {
-                                    lines.add("${it.crop.cropName} (${it.crop.seasonName})" to "P/L ${com.farm.hisab.ui.components.formatInr(it.profit)}")
-                                }
-                            } else {
-                                transactions.forEach { tx ->
-                                    val sign = if (tx.type == "INCOME") "+" else "-"
-                                    lines.add("${com.farm.hisab.ui.components.formatDateDdMmYyyy(tx.date)} • ${tx.category}" to "${sign}₹${tx.totalAmount.toInt()}")
-                                }
-                            }
+                        val buildBookStatement = {
                             val title = if (reportBookMode == "FARM") "Farm Book Statement" else "Daily Book Statement"
-                            ReportExporter.shareFarmFinancialPdf(context, title, selectedAccountLabel, lines)
-                        }) {
-                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("PDF", maxLines = 1, softWrap = false)
+                            val periodLabel = when (timeframe) {
+                                "THIS_MONTH" -> "This Month"
+                                "3M" -> "Last 3 Months"
+                                "YEAR" -> "This Year"
+                                "CUSTOM" -> "$customStart to $customEnd"
+                                else -> "All Time"
+                            }
+                            ReportExporter.BankStatementData(
+                                title = title,
+                                accountLabel = selectedAccountLabel,
+                                periodLabel = periodLabel,
+                                openingBalance = 0.0,
+                                totalCredits = totalIncome,
+                                totalDebits = totalExpense,
+                                closingBalance = netProfit,
+                                entries = statementEntries
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { ReportExporter.shareBankStatementPdf(context, buildBookStatement()) }) {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("PDF", maxLines = 1, softWrap = false)
+                            }
+                            IconButton(onClick = { ReportExporter.downloadBankStatementPdf(context, buildBookStatement()) }) {
+                                Icon(Icons.Default.Download, contentDescription = "Download PDF", tint = ForestPrimary, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
 
@@ -383,6 +408,94 @@ private fun FarmFinancialReportsContent(
             }
         }
 
+        // 1b. Bank Statement Ledger (Farm Book & Daily Book)
+        item {
+            LedgerCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Statement of Account (${statementEntries.size})",
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        color = SlateInk
+                    )
+                    if (statementEntries.isEmpty()) {
+                        Text("No transactions recorded for this period.", color = MutedInk)
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(ForestTint, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Text("Date", modifier = Modifier.weight(1.1f), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = ForestPrimary)
+                            Text("Particulars", modifier = Modifier.weight(1.8f), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = ForestPrimary)
+                            Text("Cr / Dr", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 12.sp, textAlign = TextAlign.End, color = ForestPrimary)
+                            Text("Bal", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 12.sp, textAlign = TextAlign.End, color = ForestPrimary)
+                        }
+                        statementEntries.forEachIndexed { idx, entry ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = entry.date.take(5),
+                                    modifier = Modifier.weight(1.1f),
+                                    fontSize = 11.sp,
+                                    color = MutedInk
+                                )
+                                Text(
+                                    text = entry.particulars,
+                                    modifier = Modifier.weight(1.8f),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    color = SlateInk
+                                )
+                                Text(
+                                    text = if (entry.credit > 0.0) "+₹${entry.credit.toInt()}" else "-₹${entry.debit.toInt()}",
+                                    modifier = Modifier.weight(1f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.End,
+                                    color = if (entry.credit > 0.0) PresentGreen else AbsentRed
+                                )
+                                Text(
+                                    text = "₹${entry.balance.toInt()}",
+                                    modifier = Modifier.weight(1f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.End,
+                                    color = SlateInk
+                                )
+                            }
+                            if (idx < statementEntries.lastIndex) {
+                                HorizontalDivider(color = CardBorder)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(SubtleSurface, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Closing Balance", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = SlateInk)
+                            Text(
+                                text = com.farm.hisab.ui.components.formatInr(netProfit),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = if (netProfit >= 0) ForestPrimary else AbsentRed
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // 2. Crop Profitability (Farm Book only — decoupled from Daily Book)
         if (reportBookMode == "FARM") {
             item {
@@ -396,16 +509,25 @@ private fun FarmFinancialReportsContent(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         val strings = com.farm.hisab.LocalAppStrings.current
                         Text(strings.cropProfitability, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
-                        TextButton(onClick = {
-                            val lines = cropProfits.map {
+                        val cropLines = {
+                            cropProfits.map {
                                 val fName = it.crop.farmId?.let { id -> farmNameMap[id] } ?: it.crop.seasonName.ifBlank { "Plot" }
                                 "${it.crop.cropName} ($fName)" to "In ₹${it.income.toInt()} | Out ₹${it.expense.toInt()} | P/L ₹${it.profit.toInt()}"
                             }
-                            ReportExporter.shareFarmFinancialPdf(context, "Crop Profitability", "Active Crop Seasons", lines)
-                        }) {
-                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("PDF")
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                ReportExporter.shareFarmFinancialPdf(context, "Crop Profitability", "Active Crop Seasons", cropLines())
+                            }) {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("PDF")
+                            }
+                            IconButton(onClick = {
+                                ReportExporter.downloadFarmFinancialPdf(context, "Crop Profitability", "Active Crop Seasons", cropLines())
+                            }) {
+                                Icon(Icons.Default.Download, contentDescription = "Download PDF", tint = ForestPrimary, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                     if (cropProfits.isEmpty()) {
@@ -488,13 +610,21 @@ private fun FarmFinancialReportsContent(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Category Expense Breakdown", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
-                        TextButton(onClick = {
-                            val lines = categoryTotals.map { it.key to "₹${it.value.toInt()}" }
-                            ReportExporter.shareFarmFinancialPdf(context, "Category Expense Breakdown", "Active Farm Expenses", lines)
-                        }) {
-                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("PDF")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                val lines = categoryTotals.map { it.key to "₹${it.value.toInt()}" }
+                                ReportExporter.shareFarmFinancialPdf(context, "Category Expense Breakdown", "Active Farm Expenses", lines)
+                            }) {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("PDF")
+                            }
+                            IconButton(onClick = {
+                                val lines = categoryTotals.map { it.key to "₹${it.value.toInt()}" }
+                                ReportExporter.downloadFarmFinancialPdf(context, "Category Expense Breakdown", "Active Farm Expenses", lines)
+                            }) {
+                                Icon(Icons.Default.Download, contentDescription = "Download PDF", tint = ForestPrimary, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                     if (categoryTotals.isEmpty()) {
@@ -517,7 +647,7 @@ private fun FarmFinancialReportsContent(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Pending Money / Udhar Report", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
-                        TextButton(onClick = {
+                        val udharLines = {
                             val lines = mutableListOf<Pair<String, String>>()
                             pendingReceivables.forEach { tx ->
                                 val pName = parties.find { it.id == tx.partyId }?.name ?: tx.category
@@ -527,11 +657,21 @@ private fun FarmFinancialReportsContent(
                                 val pName = parties.find { it.id == tx.partyId }?.name ?: tx.category
                                 lines.add("Pay: $pName (${tx.date})" to "₹${(tx.totalAmount - tx.paidAmount).toInt()}")
                             }
-                            ReportExporter.shareFarmFinancialPdf(context, "Pending Udhar Report", "Receivables & Payables", lines)
-                        }) {
-                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("PDF")
+                            lines
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                ReportExporter.shareFarmFinancialPdf(context, "Pending Udhar Report", "Receivables & Payables", udharLines())
+                            }) {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("PDF")
+                            }
+                            IconButton(onClick = {
+                                ReportExporter.downloadFarmFinancialPdf(context, "Pending Udhar Report", "Receivables & Payables", udharLines())
+                            }) {
+                                Icon(Icons.Default.Download, contentDescription = "Download PDF", tint = ForestPrimary, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                     val recTotal = pendingReceivables.sumOf { it.totalAmount - it.paidAmount }
@@ -741,26 +881,50 @@ private fun LabourReportsContent(viewModel: FarmViewModel) {
             }
 
             item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { ReportExporter.sharePdf(context, reportData) },
-                        colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Share PDF", fontWeight = FontWeight.Bold)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { ReportExporter.sharePdf(context, reportData) },
+                            colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Share PDF", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { ReportExporter.shareExcelCsv(context, reportData) },
+                            border = BorderStroke(1.dp, ForestPrimary),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Icon(Icons.Default.TableChart, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Share Excel", color = ForestPrimary, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    OutlinedButton(
-                        onClick = { ReportExporter.shareExcelCsv(context, reportData) },
-                        border = BorderStroke(1.dp, ForestPrimary),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Icon(Icons.Default.TableChart, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Share Excel", color = ForestPrimary, fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = { ReportExporter.downloadPdf(context, reportData) },
+                            border = BorderStroke(1.dp, ForestPrimary),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(44.dp)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Download PDF", color = ForestPrimary, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { ReportExporter.downloadExcelCsv(context, reportData) },
+                            border = BorderStroke(1.dp, ForestPrimary),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(44.dp)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Download CSV", color = ForestPrimary, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -872,39 +1036,81 @@ fun DetailedDatesSectionCard(
             if (logs.isEmpty()) {
                 Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = MutedInk)
             } else {
-                logs.forEachIndexed { idx, log ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Surface(shape = RoundedCornerShape(8.dp), color = badgeBg) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CardBorder.copy(alpha = 0.6f)),
+                    color = Color.Transparent
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(badgeBg.copy(alpha = 0.45f))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Date",
+                                modifier = Modifier.weight(1.2f),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeFg
+                            )
+                            Text(
+                                text = "Notes",
+                                modifier = Modifier.weight(1.4f),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeFg
+                            )
+                            if (showAmount) {
                                 Text(
-                                    text = ReportExporter.formatDate(log.date),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    text = "Amount",
+                                    modifier = Modifier.weight(0.9f),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = badgeFg,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.End,
+                                    color = badgeFg
                                 )
                             }
-                            if (log.notes.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(log.notes, style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                        }
+                        logs.forEachIndexed { idx, log ->
+                            val rowBg = if (idx % 2 == 0) SubtleSurface.copy(alpha = 0.4f) else Color.Transparent
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(rowBg)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = ReportExporter.formatDate(log.date),
+                                    modifier = Modifier.weight(1.2f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SlateInk
+                                )
+                                Text(
+                                    text = log.notes.ifBlank { "—" },
+                                    modifier = Modifier.weight(1.4f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MutedInk
+                                )
+                                if (showAmount) {
+                                    Text(
+                                        text = "₹${log.advancePaid.toInt()}",
+                                        modifier = Modifier.weight(0.9f),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.End,
+                                        color = HarvestAmber
+                                    )
+                                }
+                            }
+                            if (idx < logs.lastIndex) {
+                                HorizontalDivider(color = CardBorder.copy(alpha = 0.5f))
                             }
                         }
-
-                        if (showAmount) {
-                            Text(
-                                text = "₹${log.advancePaid.toInt()}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = HarvestAmber
-                            )
-                        }
-                    }
-                    if (idx < logs.lastIndex) {
-                        HorizontalDivider(color = CardBorder)
                     }
                 }
             }

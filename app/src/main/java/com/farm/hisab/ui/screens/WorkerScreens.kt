@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CurrencyRupee
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -333,6 +334,12 @@ fun WorkerReportScreen(
                             modifier = Modifier.weight(1f).height(46.dp)
                         ) {
                             Text("Share Excel", color = ForestPrimary, fontWeight = FontWeight.Bold)
+                        }
+                        IconButton(
+                            onClick = { com.farm.hisab.ReportExporter.downloadPdf(context, reportData) },
+                            modifier = Modifier.size(46.dp)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = "Download PDF", tint = ForestPrimary)
                         }
                     }
                 }

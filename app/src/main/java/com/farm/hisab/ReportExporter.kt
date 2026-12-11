@@ -1,11 +1,21 @@
 package com.farm.hisab
 
+import android.Manifest
+import android.app.Activity
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.farm.hisab.ui.components.formatYearMonthLabel
 import java.io.File
@@ -107,80 +117,131 @@ object ReportExporter {
     }
 
     fun sharePdf(context: Context, data: WorkerReportData) {
+        val file = buildWorkerPdfFile(context, data)
+        shareFile(context, file, "application/pdf", "Share PDF Report")
+    }
+
+    fun downloadPdf(context: Context, data: WorkerReportData) {
+        val file = buildWorkerPdfFile(context, data)
+        saveToDownloads(context, file, "application/pdf")
+    }
+
+    private fun buildWorkerPdfFile(context: Context, data: WorkerReportData): File {
         val doc = PdfDocument()
         val pageWidth = 595
         val pageHeight = 842
-        val margin = 28f
+        val margin = 36f
         val contentWidth = pageWidth - margin * 2f
 
         var pageNumber = 1
         var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
         var canvas = page.canvas
-        var y = 34f
+        var y = 44f
 
         val titlePaint = Paint().apply {
             color = Color.rgb(17, 56, 43)
-            textSize = 15f
+            textSize = 18f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            isAntiAlias = true
         }
         val headingPaint = Paint().apply {
             color = Color.rgb(17, 56, 43)
-            textSize = 10f
+            textSize = 11f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            isAntiAlias = true
         }
         val bodyPaint = Paint().apply {
-            color = Color.rgb(30, 30, 30)
-            textSize = 9f
+            color = Color.rgb(30, 35, 40)
+            textSize = 10f
+            isAntiAlias = true
         }
         val mutedPaint = Paint().apply {
-            color = Color.rgb(100, 100, 100)
-            textSize = 8.5f
+            color = Color.rgb(100, 105, 110)
+            textSize = 9.5f
+            isAntiAlias = true
         }
         val linePaint = Paint().apply {
-            color = Color.rgb(215, 215, 215)
-            strokeWidth = 0.8f
+            color = Color.rgb(215, 220, 224)
+            strokeWidth = 1f
         }
         val boxBgPaint = Paint().apply {
-            color = Color.rgb(245, 246, 247)
+            color = Color.rgb(242, 246, 244)
+            style = Paint.Style.FILL
+        }
+        val tableHeaderBgPaint = Paint().apply {
+            color = Color.rgb(232, 240, 236)
+            style = Paint.Style.FILL
+        }
+        val zebraRowPaint = Paint().apply {
+            color = Color.rgb(248, 250, 249)
             style = Paint.Style.FILL
         }
 
+        fun drawFooter() {
+            canvas.drawText("FarmHisab • Page $pageNumber", margin, pageHeight - 20f, mutedPaint)
+        }
+
         fun ensureSpace(needed: Float) {
-            if (y + needed > pageHeight - 28f) {
+            if (y + needed > pageHeight - 40f) {
+                drawFooter()
                 doc.finishPage(page)
                 pageNumber++
                 page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
                 canvas = page.canvas
-                y = 34f
+                y = 44f
             }
         }
 
-        fun drawCompactGridSection(title: String, emptyText: String, items: List<String>, columns: Int) {
-            ensureSpace(24f)
+        fun drawFadedTableSection(
+            title: String,
+            emptyText: String,
+            rows: List<Triple<String, String, String?>>,
+            showAmountCol: Boolean
+        ) {
+            y += 8f
+            ensureSpace(44f)
             canvas.drawText(title, margin, y, headingPaint)
-            y += 12f
-            if (items.isEmpty()) {
-                canvas.drawText(emptyText, margin + 4f, y, mutedPaint)
-                y += 14f
+            y += 14f
+            if (rows.isEmpty()) {
+                canvas.drawText(emptyText, margin + 6f, y, mutedPaint)
+                y += 18f
                 return
             }
-            val colWidth = contentWidth / columns
-            val rowHeight = 11.5f
-            var col = 0
-            items.forEach { entry ->
-                if (col == 0) ensureSpace(rowHeight + 2f)
-                val x = margin + col * colWidth
-                val maxChars = if (columns == 3) 26 else 42
-                val clipped = if (entry.length > maxChars) entry.take(maxChars - 1) + "…" else entry
-                canvas.drawText(clipped, x, y, bodyPaint)
-                col++
-                if (col >= columns) {
-                    col = 0
-                    y += rowHeight
+
+            fun drawHeaderRow() {
+                canvas.drawRect(margin, y - 12f, margin + contentWidth, y + 6f, tableHeaderBgPaint)
+                canvas.drawText("Date", margin + 8f, y, headingPaint)
+                canvas.drawText("Notes", margin + 150f, y, headingPaint)
+                if (showAmountCol) {
+                    canvas.drawText("Amount", margin + contentWidth - 68f, y, headingPaint)
                 }
+                y += 16f
             }
-            if (col != 0) y += rowHeight
-            y += 8f
+
+            drawHeaderRow()
+            rows.forEachIndexed { idx, (dateStr, noteStr, amountStr) ->
+                if (y > pageHeight - 44f) {
+                    drawFooter()
+                    doc.finishPage(page)
+                    pageNumber++
+                    page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+                    canvas = page.canvas
+                    y = 44f
+                    drawHeaderRow()
+                }
+                if (idx % 2 == 0) {
+                    canvas.drawRect(margin, y - 12f, margin + contentWidth, y + 5f, zebraRowPaint)
+                }
+                val clippedNote = if (noteStr.length > 44) noteStr.take(41) + "..." else noteStr
+                canvas.drawText(dateStr, margin + 8f, y, bodyPaint)
+                canvas.drawText(clippedNote, margin + 150f, y, mutedPaint)
+                if (showAmountCol && amountStr != null) {
+                    canvas.drawText(amountStr, margin + contentWidth - 68f, y, headingPaint)
+                }
+                y += 16f
+                canvas.drawLine(margin, y - 11f, margin + contentWidth, y - 11f, linePaint)
+            }
+            y += 10f
         }
 
         val monthsLabel = data.selectedMonths.joinToString(", ") { formatYearMonthLabel(it) }
@@ -194,77 +255,84 @@ object ReportExporter {
             }
         }
 
-        // Compact Header
+        // Professional Header
         canvas.drawText("FarmHisab — ${data.reportType.label}", margin, y, titlePaint)
-        y += 14f
+        y += 18f
         val phonePart = if (data.worker.phone.isNotBlank()) " • ${data.worker.phone}" else ""
         canvas.drawText("${data.worker.name} (${data.worker.type})$phonePart", margin, y, headingPaint)
-        y += 12f
+        y += 14f
         canvas.drawText("Period: $monthsLabel", margin, y, mutedPaint)
-        y += 8f
+        y += 12f
 
-        // Compact Summary Box
+        // Spacious Summary Box
         val boxTop = y
-        val boxHeight = 38f
-        canvas.drawRoundRect(margin, boxTop, pageWidth - margin, boxTop + boxHeight, 6f, 6f, boxBgPaint)
+        val boxHeight = 52f
+        canvas.drawRoundRect(margin, boxTop, pageWidth - margin, boxTop + boxHeight, 8f, 8f, boxBgPaint)
         canvas.drawText(
             "Present: ${data.presentCount}d   |   Half: ${data.halfDayCount}d   |   Absent: ${data.absentCount}d   |   Total Worked: ${data.totalDaysWorked}d",
-            margin + 10f,
-            boxTop + 14f,
+            margin + 14f,
+            boxTop + 20f,
             bodyPaint
         )
         canvas.drawText(
             "Gross Wages: ₹${data.grossSalary.toInt()}   |   Payments: ₹${data.totalPayments.toInt()}   |   Net Balance Due: ₹${data.netPayable.toInt()}",
-            margin + 10f,
-            boxTop + 29f,
+            margin + 14f,
+            boxTop + 39f,
             headingPaint
         )
-        y = boxTop + boxHeight + 14f
+        y = boxTop + boxHeight + 18f
 
         if (data.reportType == WorkerReportType.DETAILED) {
-            canvas.drawLine(margin, y - 6f, pageWidth - margin, y - 6f, linePaint)
+            canvas.drawLine(margin, y - 8f, pageWidth - margin, y - 8f, linePaint)
 
-            drawCompactGridSection(
+            drawFadedTableSection(
                 title = "ABSENT DATES (${data.absentLogs.size})",
                 emptyText = "No absences recorded.",
-                items = data.absentLogs.map { log ->
-                    val note = if (log.notes.isNotBlank()) " (${log.notes})" else ""
-                    "• ${shortDate(log.date)}$note"
+                rows = data.absentLogs.map { log ->
+                    Triple(shortDate(log.date), log.notes.ifBlank { "—" }, null)
                 },
-                columns = 3
+                showAmountCol = false
             )
 
-            drawCompactGridSection(
+            drawFadedTableSection(
                 title = "HALF-DAY DATES (${data.halfDayLogs.size})",
                 emptyText = "No half days recorded.",
-                items = data.halfDayLogs.map { log ->
-                    val note = if (log.notes.isNotBlank()) " (${log.notes})" else ""
-                    "• ${shortDate(log.date)}$note"
+                rows = data.halfDayLogs.map { log ->
+                    Triple(shortDate(log.date), log.notes.ifBlank { "—" }, null)
                 },
-                columns = 3
+                showAmountCol = false
             )
 
-            drawCompactGridSection(
+            drawFadedTableSection(
                 title = "PAYMENTS / ADVANCES (${data.paymentLogs.size})",
                 emptyText = "No payments recorded.",
-                items = data.paymentLogs.map { log ->
-                    val note = if (log.notes.isNotBlank()) " (${log.notes})" else ""
-                    "• ${shortDate(log.date)}: ₹${log.advancePaid.toInt()}$note"
+                rows = data.paymentLogs.map { log ->
+                    Triple(shortDate(log.date), log.notes.ifBlank { "—" }, "₹${log.advancePaid.toInt()}")
                 },
-                columns = 2
+                showAmountCol = true
             )
         }
 
+        drawFooter()
         doc.finishPage(page)
 
         val file = File(reportsDir(context), "FarmHisab_${safeFileName(data.worker.name)}.pdf")
         FileOutputStream(file).use { out -> doc.writeTo(out) }
         doc.close()
-
-        shareFile(context, file, "application/pdf", "Share PDF Report")
+        return file
     }
 
     fun shareExcelCsv(context: Context, data: WorkerReportData) {
+        val file = buildWorkerCsvFile(context, data)
+        shareFile(context, file, "text/csv", "Share Excel (CSV) Report")
+    }
+
+    fun downloadExcelCsv(context: Context, data: WorkerReportData) {
+        val file = buildWorkerCsvFile(context, data)
+        saveToDownloads(context, file, "text/csv")
+    }
+
+    private fun buildWorkerCsvFile(context: Context, data: WorkerReportData): File {
         val sb = StringBuilder()
         // UTF-8 BOM for clean Excel rendering of ₹
         sb.append('\uFEFF')
@@ -295,8 +363,7 @@ object ReportExporter {
 
         val file = File(reportsDir(context), "FarmHisab_${safeFileName(data.worker.name)}.csv")
         file.writeText(sb.toString(), Charsets.UTF_8)
-
-        shareFile(context, file, "text/csv", "Share Excel (CSV) Report")
+        return file
     }
 
     fun shareFarmFinancialPdf(
@@ -305,65 +372,283 @@ object ReportExporter {
         subtitle: String,
         lines: List<Pair<String, String>>
     ) {
+        val file = buildFarmFinancialPdfFile(context, title, subtitle, lines)
+        shareFile(context, file, "application/pdf", "Share $title PDF")
+    }
+
+    fun downloadFarmFinancialPdf(
+        context: Context,
+        title: String,
+        subtitle: String,
+        lines: List<Pair<String, String>>
+    ) {
+        val file = buildFarmFinancialPdfFile(context, title, subtitle, lines)
+        saveToDownloads(context, file, "application/pdf")
+    }
+
+    private fun buildFarmFinancialPdfFile(
+        context: Context,
+        title: String,
+        subtitle: String,
+        lines: List<Pair<String, String>>
+    ): File {
         val doc = PdfDocument()
         val pageWidth = 595
         val pageHeight = 842
-        val margin = 32f
+        val margin = 36f
 
         var pageNumber = 1
         var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
         var canvas = page.canvas
-        var y = 40f
+        var y = 44f
 
         val titlePaint = Paint().apply {
             color = Color.rgb(17, 56, 43)
-            textSize = 17f
+            textSize = 18f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            isAntiAlias = true
         }
         val subPaint = Paint().apply {
-            color = Color.rgb(100, 100, 100)
+            color = Color.rgb(100, 105, 110)
             textSize = 10f
+            isAntiAlias = true
         }
         val labelPaint = Paint().apply {
-            color = Color.rgb(30, 30, 30)
+            color = Color.rgb(30, 35, 40)
             textSize = 10.5f
+            isAntiAlias = true
         }
         val valuePaint = Paint().apply {
             color = Color.rgb(17, 56, 43)
             textSize = 10.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            isAntiAlias = true
         }
         val linePaint = Paint().apply {
-            color = Color.rgb(225, 225, 225)
+            color = Color.rgb(225, 228, 232)
             strokeWidth = 0.8f
         }
 
         canvas.drawText("FarmHisab — $title", margin, y, titlePaint)
-        y += 16f
-        canvas.drawText(subtitle, margin, y, subPaint)
-        y += 10f
-        canvas.drawLine(margin, y, pageWidth - margin, y, linePaint)
         y += 18f
+        canvas.drawText(subtitle, margin, y, subPaint)
+        y += 12f
+        canvas.drawLine(margin, y, pageWidth - margin, y, linePaint)
+        y += 20f
 
         lines.forEach { (left, right) ->
-            if (y > pageHeight - 36f) {
+            if (y > pageHeight - 44f) {
+                canvas.drawText("FarmHisab • Page $pageNumber", margin, pageHeight - 20f, subPaint)
                 doc.finishPage(page)
                 pageNumber++
                 page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
                 canvas = page.canvas
-                y = 40f
+                y = 44f
             }
-            val clippedLeft = if (left.length > 52) left.take(51) + "…" else left
+            val clippedLeft = if (left.length > 50) left.take(49) + "…" else left
             canvas.drawText(clippedLeft, margin, y, labelPaint)
             canvas.drawText(right, pageWidth - margin - valuePaint.measureText(right), y, valuePaint)
-            y += 16f
+            y += 14f
+            canvas.drawLine(margin, y - 6f, pageWidth - margin, y - 6f, linePaint)
+            y += 6f
         }
 
+        canvas.drawText("FarmHisab • Page $pageNumber", margin, pageHeight - 20f, subPaint)
         doc.finishPage(page)
         val file = File(reportsDir(context), "FarmHisab_${safeFileName(title)}.pdf")
         FileOutputStream(file).use { out -> doc.writeTo(out) }
         doc.close()
-        shareFile(context, file, "application/pdf", "Share $title PDF")
+        return file
+    }
+
+    data class BankStatementEntry(
+        val date: String,
+        val particulars: String,
+        val credit: Double,
+        val debit: Double,
+        val balance: Double
+    )
+
+    data class BankStatementData(
+        val title: String,
+        val accountLabel: String,
+        val periodLabel: String,
+        val openingBalance: Double,
+        val totalCredits: Double,
+        val totalDebits: Double,
+        val closingBalance: Double,
+        val entries: List<BankStatementEntry>
+    )
+
+    fun shareBankStatementPdf(context: Context, data: BankStatementData) {
+        val file = buildBankStatementPdfFile(context, data)
+        shareFile(context, file, "application/pdf", "Share ${data.title} PDF")
+    }
+
+    fun downloadBankStatementPdf(context: Context, data: BankStatementData) {
+        val file = buildBankStatementPdfFile(context, data)
+        saveToDownloads(context, file, "application/pdf")
+    }
+
+    private fun buildBankStatementPdfFile(context: Context, data: BankStatementData): File {
+        val doc = PdfDocument()
+        val pageWidth = 595
+        val pageHeight = 842
+        val margin = 36f
+        val contentWidth = pageWidth - margin * 2f
+
+        val titlePaint = Paint().apply {
+            color = Color.rgb(17, 56, 43)
+            textSize = 18f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            isAntiAlias = true
+        }
+        val headingPaint = Paint().apply {
+            color = Color.rgb(17, 56, 43)
+            textSize = 10.5f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            isAntiAlias = true
+        }
+        val bodyPaint = Paint().apply {
+            color = Color.rgb(30, 35, 40)
+            textSize = 9.5f
+            isAntiAlias = true
+        }
+        val creditPaint = Paint(bodyPaint).apply { color = Color.rgb(20, 120, 60) }
+        val debitPaint = Paint(bodyPaint).apply { color = Color.rgb(180, 40, 40) }
+        val mutedPaint = Paint().apply {
+            color = Color.rgb(100, 105, 110)
+            textSize = 9f
+            isAntiAlias = true
+        }
+        val linePaint = Paint().apply {
+            color = Color.rgb(218, 222, 226)
+            strokeWidth = 0.8f
+        }
+        val boxBgPaint = Paint().apply {
+            color = Color.rgb(242, 246, 244)
+            style = Paint.Style.FILL
+        }
+        val tableHeaderBgPaint = Paint().apply {
+            color = Color.rgb(232, 240, 236)
+            style = Paint.Style.FILL
+        }
+
+        var pageNumber = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+        var canvas = page.canvas
+        var y = 44f
+
+        canvas.drawText("FarmHisab — ${data.title}", margin, y, titlePaint)
+        y += 18f
+        canvas.drawText("Account: ${data.accountLabel}   |   Period: ${data.periodLabel}", margin, y, mutedPaint)
+        y += 12f
+
+        // Account Summary Box
+        val boxTop = y
+        val boxHeight = 44f
+        canvas.drawRoundRect(margin, boxTop, pageWidth - margin, boxTop + boxHeight, 8f, 8f, boxBgPaint)
+        canvas.drawText("Opening: ₹${data.openingBalance.toInt()}", margin + 12f, boxTop + 18f, bodyPaint)
+        canvas.drawText("Credits: +₹${data.totalCredits.toInt()}", margin + 140f, boxTop + 18f, creditPaint)
+        canvas.drawText("Debits: -₹${data.totalDebits.toInt()}", margin + 275f, boxTop + 18f, debitPaint)
+        canvas.drawText("Closing Balance: ₹${data.closingBalance.toInt()}", margin + 12f, boxTop + 35f, headingPaint)
+        y = boxTop + boxHeight + 18f
+
+        fun drawTableHeader() {
+            canvas.drawRect(margin, y - 12f, margin + contentWidth, y + 6f, tableHeaderBgPaint)
+            canvas.drawText("Date", margin + 6f, y, headingPaint)
+            canvas.drawText("Particulars", margin + 78f, y, headingPaint)
+            canvas.drawText("Credit (+)", margin + 305f, y, headingPaint)
+            canvas.drawText("Debit (-)", margin + 378f, y, headingPaint)
+            canvas.drawText("Balance", margin + 450f, y, headingPaint)
+            y += 16f
+        }
+
+        drawTableHeader()
+
+        if (data.entries.isEmpty()) {
+            canvas.drawText("No transactions recorded for the selected period.", margin + 6f, y + 4f, mutedPaint)
+        } else {
+            data.entries.forEach { entry ->
+                if (y > pageHeight - 44f) {
+                    canvas.drawText("FarmHisab • Page $pageNumber", margin, pageHeight - 20f, mutedPaint)
+                    doc.finishPage(page)
+                    pageNumber++
+                    page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+                    canvas = page.canvas
+                    y = 44f
+                    drawTableHeader()
+                }
+                val part = if (entry.particulars.length > 36) entry.particulars.take(33) + "..." else entry.particulars
+                canvas.drawText(entry.date, margin + 6f, y, bodyPaint)
+                canvas.drawText(part, margin + 78f, y, bodyPaint)
+                canvas.drawText(if (entry.credit > 0.0) "+₹${entry.credit.toInt()}" else "-", margin + 305f, y, creditPaint)
+                canvas.drawText(if (entry.debit > 0.0) "-₹${entry.debit.toInt()}" else "-", margin + 378f, y, debitPaint)
+                canvas.drawText("₹${entry.balance.toInt()}", margin + 450f, y, bodyPaint)
+                y += 16f
+                canvas.drawLine(margin, y - 10f, margin + contentWidth, y - 10f, linePaint)
+            }
+        }
+
+        canvas.drawText("FarmHisab • Page $pageNumber", margin, pageHeight - 20f, mutedPaint)
+        doc.finishPage(page)
+
+        val file = File(reportsDir(context), "FarmHisab_${safeFileName(data.title)}.pdf")
+        FileOutputStream(file).use { out -> doc.writeTo(out) }
+        doc.close()
+        return file
+    }
+
+    private fun saveToDownloads(context: Context, sourceFile: File, mimeType: String) {
+        try {
+            val fileName = sourceFile.name
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    resolver.openOutputStream(uri)?.use { out ->
+                        sourceFile.inputStream().use { input -> input.copyTo(out) }
+                    }
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                }
+            } else {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    if (context is Activity) {
+                        ActivityCompat.requestPermissions(
+                            context,
+                            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                            1001
+                        )
+                    }
+                    Toast.makeText(
+                        context,
+                        "Please allow storage permission and tap Download again",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return
+                }
+                @Suppress("DEPRECATION")
+                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                downloadsDir.mkdirs()
+                val dest = File(downloadsDir, fileName)
+                sourceFile.copyTo(dest, overwrite = true)
+            }
+            Toast.makeText(context, "Saved to Downloads/$fileName", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(context, "Download failed: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun shareFile(context: Context, file: File, mimeType: String, chooserTitle: String) {

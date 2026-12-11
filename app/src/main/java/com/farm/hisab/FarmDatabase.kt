@@ -329,22 +329,44 @@ abstract class FarmDatabase : RoomDatabase() {
             }
         }
 
+        private fun addColumnIfMissing(
+            db: SupportSQLiteDatabase,
+            table: String,
+            column: String,
+            definition: String
+        ) {
+            val cursor = db.query("PRAGMA table_info(`$table`)")
+            var exists = false
+            cursor.use {
+                val nameIdx = it.getColumnIndex("name")
+                while (it.moveToNext()) {
+                    if (nameIdx >= 0 && it.getString(nameIdx).equals(column, ignoreCase = true)) {
+                        exists = true
+                        break
+                    }
+                }
+            }
+            if (!exists) {
+                db.execSQL("ALTER TABLE `$table` ADD COLUMN `$column` $definition")
+            }
+        }
+
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `farm_plots` ADD COLUMN `tenure` TEXT NOT NULL DEFAULT 'Owned'")
+                addColumnIfMissing(db, "farm_plots", "tenure", "TEXT NOT NULL DEFAULT 'Owned'")
             }
         }
 
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `farm_plots` ADD COLUMN `sharePercent` INTEGER NOT NULL DEFAULT 100")
-                db.execSQL("ALTER TABLE `crop_seasons` ADD COLUMN `yieldQuintals` REAL NOT NULL DEFAULT 0.0")
+                addColumnIfMissing(db, "farm_plots", "sharePercent", "INTEGER NOT NULL DEFAULT 100")
+                addColumnIfMissing(db, "crop_seasons", "yieldQuintals", "REAL NOT NULL DEFAULT 0.0")
             }
         }
 
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `crop_seasons` ADD COLUMN `field_scouted_flag` INTEGER NOT NULL DEFAULT 0")
+                addColumnIfMissing(db, "crop_seasons", "field_scouted_flag", "INTEGER NOT NULL DEFAULT 0")
             }
         }
 

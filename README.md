@@ -4,12 +4,12 @@
 
 **Complete offline-first Android ledger for farm income, expenses, crops, contracts, party khata, and labour payroll.**
 
-[![Release](https://img.shields.io/badge/Release-v4.2-1B365D?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.2)
+[![Release](https://img.shields.io/badge/Release-v4.3-1B365D?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.3)
 [![Platform](https://img.shields.io/badge/Android-API%2026%2B-0F766E?style=flat-square&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-294D82?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Room](https://img.shields.io/badge/Database-Room%20SQLite-D99B26?style=flat-square)](https://developer.android.com/training/data-storage/room)
 
-[**Download v4.2 APK (5.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
+[**Download v4.3 APK (5.5 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
 
 </div>
 
@@ -18,6 +18,15 @@
 ## Your Data Stays With You
 
 **FarmHisab** works 100% offline with Room SQLite — no account or login required. Use it in your farm or village without internet. Internet is only needed when you choose Google Drive backup or check for app updates.
+
+---
+
+## What's New in v4.3
+
+- **Bank-Statement Reports (Farm Book & Daily Book)**: Chronological `Date | Particulars | Credit (+) | Debit (-) | Balance` statements with running balance, account summary, and PDF export.
+- **Faded Zebra-Striped Labour Tables**: In-app and PDF Crew/Labour reports now display Absent Dates, Half-Day Dates, and Payments in spacious, faded zebra-striped tables for easy reading.
+- **One-Tap Report Downloads**: Added **Download PDF** and **Download CSV** buttons across all reports to save directly to your device's `Downloads` folder.
+- **Daily Book Income Date & UI Polish**: Always-visible **Entry Date** picker in Daily Book Income entry, `20.dp` card borders, cleaner Settings menu, and safe idempotent DB migrations.
 
 ---
 
@@ -31,7 +40,7 @@
 
 ---
 
-## Key Features (v4.2)
+## Key Features (v4.3)
 
 <table>
   <tr>
