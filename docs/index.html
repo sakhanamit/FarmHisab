@@ -635,19 +635,22 @@
         </div>
       </div>
 
-      <!-- Interactive App Preview -->
+      <!-- Interactive v4.3 App Preview -->
       <div class="phone-wrap">
         <div class="phone">
           <div class="phone-screen">
             <div class="phone-topbar">
               <div class="phone-title">🌾 FarmHisab</div>
-              <div class="phone-add">+</div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <div class="phone-add" style="position:relative;background:#eff4ff;color:#1b365d;font-size:0.85rem" title="Notifications">🔔<span style="position:absolute;top:-3px;right:-3px;background:#b84a22;color:#fff;font-size:0.55rem;font-weight:800;border-radius:99px;padding:1px 4px">2</span></div>
+                <div class="phone-add" style="background:#f2ece1;color:#181d24;font-size:0.85rem" title="Settings">⚙</div>
+              </div>
             </div>
             <div class="phone-body" id="phoneBody"></div>
             <div class="phone-nav">
-              <button class="active" data-tab="today"><span class="nav-pill">📅</span>Today</button>
-              <button data-tab="hisab"><span class="nav-pill">🧾</span>Hisab</button>
-              <button data-tab="crew"><span class="nav-pill">👥</span>Crew</button>
+              <button class="active" data-tab="home"><span class="nav-pill">🏠</span>Home</button>
+              <button data-tab="farms"><span class="nav-pill">🌾</span>Farms</button>
+              <button data-tab="ledger"><span class="nav-pill">📒</span>Ledger</button>
               <button data-tab="reports"><span class="nav-pill">📊</span>Reports</button>
             </div>
           </div>
@@ -655,45 +658,42 @@
       </div>
     </section>
 
-    <h2 class="section-title" id="features">Everything built for daily farm operations</h2>
+    <h2 class="section-title" id="features">Everything built for modern Indian farming (v4.3)</h2>
     <section class="bento">
       <div class="bento-card wide">
-        <span class="bento-tag">Reports &amp; PDF</span>
-        <h3>Per-Account Reports, Crop P&amp;L, Udhar &amp; Labour PDFs</h3>
+        <span class="bento-tag">New in v4.3 • Bank-Statement Reports</span>
+        <h3>Farm Book &amp; Daily Book Statements + One-Tap Downloads</h3>
         <p>
-          Generate PDF Account Statements for <strong>All Accounts</strong>, <strong>General Daily Book</strong>,
-          any <strong>Farm Plot</strong>, or any <strong>Party Account</strong> — plus <strong>Crop Profitability</strong>,
-          <strong>Category Breakdown</strong>, <strong>Pending Udhar</strong>, and per-worker <strong>Brief &amp; Detailed</strong> PDF / CSV reports.
+          View chronological <strong>Statement of Account</strong> ledgers (<code>Date | Particulars | Cr / Dr | Bal</code>) with running balances for <strong>Farm Book</strong> and <strong>Daily Book</strong>.
+          Labour/Crew reports now render in crisp <strong>faded zebra-striped tables</strong>, and every PDF/CSV saves directly to your phone's <strong>Downloads</strong> folder (Android 8–15).
         </p>
       </div>
       <div class="bento-card">
-        <span class="bento-tag amber">Unified Ledger</span>
-        <h3>Qty × Rate, Farm Dropdown &amp; Multi-Khet</h3>
+        <span class="bento-tag amber">Notification Center</span>
+        <h3>Daily Smart Alerts &amp; Bell Icon</h3>
         <p>
-          Crop sales &amp; plot expenses sync automatically to Khata, or attach any Ledger entry to a Farm Plot via dropdown. Mark Paid / Part Paid / Pending with due dates and attach Photo/PDF bills.
+          Home screen displays a live <strong>Bell icon with unread badge</strong> next to Settings, auto-resets daily smart advisories each morning, and lets you mark scouting/crop tasks done or restore dismissed alerts.
         </p>
       </div>
       <div class="bento-card">
-        <span class="bento-tag">My Crops &amp; Weather Alerts</span>
-        <h3>Automated Crop Cycle &amp; Rain/Frost Alerts</h3>
+        <span class="bento-tag">My Farms &amp; Crop Cycles</span>
+        <h3>Illustrated Farm Cards &amp; Batai %</h3>
         <p>
-          Track all active crops in <strong>My Crops</strong>, view <strong>Next Care</strong> milestones, and get localized push notifications for Wheat, Sugarcane, Mustard &amp; Paddy adjusted for local rain and frost.
+          Crop-themed gradient <strong>Farm Cards</strong> with vector glyphs (Wheat, Sugarcane, Mustard, Paddy), <strong>Owned / Shared (Batai %)</strong> tracking, <strong>Scouted ✓</strong> pesticide gate, and weather-adjusted irrigation alerts.
         </p>
       </div>
       <div class="bento-card">
-        <span class="bento-tag">Khata &amp; Labour</span>
-        <h3>Vyapari Khata &amp; Attendance</h3>
+        <span class="bento-tag">Decoupled Khata &amp; Labour</span>
+        <h3>Streamlined Daily Book &amp; Crew Payroll</h3>
         <p>
-          Check pending <em>udhar</em> from any vyapari or shopkeeper in seconds, and track daily labour attendance
-          (P / ½ / A) and cash advances.
+          Completely separated <strong>Farm Book</strong> and <strong>Daily Book</strong> accounting with always-visible <strong>Entry Date</strong> pickers, Vyapari/Party udhar tracking, and 1-tap <code>P / ½ / A</code> labour attendance &amp; cash advances.
         </p>
       </div>
       <div class="bento-card">
-        <span class="bento-tag amber">Drive &amp; Languages</span>
-        <h3>Backup &amp; 5 Indian Languages</h3>
+        <span class="bento-tag amber">Offline • Drive • Languages</span>
+        <h3>100% Offline &amp; 5 Indian Languages</h3>
         <p>
-          Works 100% offline with scheduled Google Drive / local backup (Daily, Weekly, Monthly) and instant switching
-          between English, हिन्दी, ગુજરાતી, मराठी &amp; ਪੰਜਾਬੀ.
+          Room SQLite storage with safe idempotent migrations, zero login, scheduled Google Drive backup (Daily, Weekly, Monthly), and instant switching between English, हिन्दी, ગુજરાતી, मराठी &amp; ਪੰਜਾਬੀ.
         </p>
       </div>
     </section>
@@ -715,159 +715,133 @@
   </div>
 
   <script>
-    const workers = [
-      { id: 1, name: "Chander Mohan", type: "PERMANENT", rate: "₹12,000/mo", att: "P", adv: 0 },
-      { id: 2, name: "Massi", type: "DAILY", rate: "₹450/day", att: "P", adv: 500 },
-      { id: 3, name: "Ramesh Kumar", type: "PERMANENT", rate: "₹10,000/mo", att: "H", adv: 0 },
-      { id: 4, name: "Suresh Patel", type: "DAILY", rate: "₹400/day", att: "A", adv: 200 }
+    const farmsData = [
+      { name: "North Canal Plot", area: "4.0 Acre", tenure: "Owned", crop: "Wheat • Rabi", profit: "+₹96,400", grad: "linear-gradient(135deg,#1B365D,#2B4C7E)", badge: "#1e293b", note: "Irrigation in 2d" },
+      { name: "Riverbed Khet", area: "3.5 Acre", tenure: "Shared 50%", crop: "Sugarcane", profit: "+₹71,000", grad: "linear-gradient(135deg,#114232,#1F6E58)", badge: "#d99b26", note: "Scouted ✓" },
+      { name: "South Batai Plot", area: "2.5 Bigha", tenure: "Shared 50%", crop: "Mustard", profit: "+₹26,750", grad: "linear-gradient(135deg,#4A3214,#7C5320)", badge: "#d99b26", note: "Yield: 18.5 qtl" }
     ];
-    let selectedMonths = new Set(["Sep", "Oct", "Nov"]);
-    const monthData = {
-      Jan: [18, 4], Feb: [21, 6], Mar: [24, 5], Apr: [26, 8],
-      May: [22, 4], Jun: [25, 7], Jul: [28, 6], Aug: [27, 9],
-      Sep: [30, 8], Oct: [34, 10], Nov: [29, 7], Dec: [20, 5]
-    };
+    let ledgerBook = "FARM";
 
     function renderTab(tab) {
       const body = document.getElementById("phoneBody");
-      if (tab === "today") {
-        const present = workers.filter(w => w.att !== "A").length;
-        const adv = workers.reduce((s, w) => s + w.adv, 0);
+      if (tab === "home") {
         body.innerHTML = `
-          <div class="m-card">
+          <div class="m-card" style="background:linear-gradient(135deg,#1B365D,#294D82);color:#fff;border:none">
+            <div style="font-size:0.68rem;opacity:0.8">Farm Book Net Balance</div>
+            <div style="font-size:1.45rem;font-weight:800;margin:4px 0">+₹1,84,500</div>
+            <div class="m-row" style="font-size:0.68rem;margin-top:8px;opacity:0.92">
+              <span>Income: ₹2,48,000</span>
+              <span>Expense: ₹63,500</span>
+            </div>
+          </div>
+          <div class="m-stat-grid" style="margin-bottom:8px">
+            <div class="m-stat" style="background:var(--green-tint)">
+              <div class="m-stat-label" style="color:var(--green)">Farms</div>
+              <div class="m-stat-val">3 Plots</div>
+            </div>
+            <div class="m-stat" style="background:var(--amber-tint)">
+              <div class="m-stat-label" style="color:var(--amber)">Parties</div>
+              <div class="m-stat-val">6 Active</div>
+            </div>
+          </div>
+          <div class="m-card" style="border-left:3px solid #d99b26">
             <div class="m-row">
-              <span style="color:var(--muted);font-weight:700">‹</span>
-              <span class="m-date-pill">Today • Sat, 28 Nov</span>
-              <span style="color:var(--muted);font-weight:700">›</span>
+              <span style="font-weight:800;font-size:0.76rem">💡 Daily Smart Alerts</span>
+              <span style="font-size:0.65rem;color:var(--forest);font-weight:700">2 active</span>
             </div>
-            <div class="m-stat-grid">
-              <div class="m-stat" style="background:var(--green-tint)">
-                <div class="m-stat-label" style="color:var(--green)">Present</div>
-                <div class="m-stat-val" style="color:var(--forest)">${present} / ${workers.length}</div>
-              </div>
-              <div class="m-stat" style="background:var(--amber-tint)">
-                <div class="m-stat-label" style="color:var(--amber)">Advances</div>
-                <div class="m-stat-val">₹${adv}</div>
-              </div>
+            <div style="background:var(--amber-tint);border-radius:8px;padding:7px 8px;margin-top:6px;font-size:0.68rem">
+              <b>Wheat Irrigation Due</b><br><span style="color:var(--muted)">North Canal Plot • Day 21 CRI stage</span>
+            </div>
+            <div style="background:var(--subtle);border-radius:8px;padding:7px 8px;margin-top:6px;font-size:0.68rem">
+              <b>Sugarcane Scouting</b><br><span style="color:var(--muted)">Mark Scouted ✓ before spray alert</span>
             </div>
           </div>
-          ${workers.map(w => `
-            <div class="m-card">
+        `;
+      } else if (tab === "farms") {
+        body.innerHTML = farmsData.map(f => `
+          <div class="m-card" style="padding:0;overflow:hidden;border:1px solid #e6dfd2">
+            <div style="background:${f.grad};color:#fff;padding:10px 12px">
               <div class="m-row">
-                <div style="display:flex;align-items:center;gap:8px">
-                  <div class="m-avatar" style="background:${w.type === 'PERMANENT' ? 'var(--blue-tint)' : 'var(--amber-tint)'};color:${w.type === 'PERMANENT' ? 'var(--blue)' : 'var(--amber)'}">${w.name[0]}</div>
-                  <div>
-                    <div style="font-weight:700;font-size:0.82rem">${w.name}</div>
-                    <span class="m-badge" style="background:${w.type === 'PERMANENT' ? 'var(--blue-tint)' : 'var(--amber-tint)'};color:${w.type === 'PERMANENT' ? 'var(--blue)' : 'var(--amber)'}">${w.type} • ${w.rate}</span>
-                  </div>
-                </div>
-                <span style="font-size:0.7rem;font-weight:700;padding:3px 7px;border-radius:7px;background:${w.adv > 0 ? 'var(--amber-tint)' : 'var(--subtle)'};color:${w.adv > 0 ? 'var(--amber)' : 'var(--muted)'}">${w.adv > 0 ? '₹' + w.adv : 'Adv'}</span>
+                <b style="font-size:0.84rem">${f.name}</b>
+                <span style="font-size:0.64rem;background:rgba(255,255,255,0.2);padding:2px 7px;border-radius:99px">${f.area}</span>
               </div>
-              <div class="m-seg">
-                <button class="${w.att === 'P' ? 'active-p' : ''}" onclick="setAtt(${w.id},'P')">P</button>
-                <button class="${w.att === 'H' ? 'active-h' : ''}" onclick="setAtt(${w.id},'H')">½</button>
-                <button class="${w.att === 'A' ? 'active-a' : ''}" onclick="setAtt(${w.id},'A')">A</button>
+              <div style="display:flex;align-items:center;gap:6px;margin-top:5px;font-size:0.64rem">
+                <span style="background:${f.badge};padding:2px 6px;border-radius:6px;font-weight:700">${f.tenure}</span>
+                <span>${f.crop}</span>
               </div>
             </div>
-          `).join("")}
-        `;
-      } else if (tab === "hisab") {
+            <div class="m-row" style="padding:8px 12px;font-size:0.72rem">
+              <span style="color:var(--muted)">${f.note}</span>
+              <b style="color:var(--green)">${f.profit}</b>
+            </div>
+          </div>
+        `).join("");
+      } else if (tab === "ledger") {
+        const isFarm = ledgerBook === "FARM";
+        const rows = isFarm
+          ? [
+              ["02 Dec", "Wheat Sale", "+₹85,000", "₹85,000", true],
+              ["05 Dec", "DAP Fertilizer", "-₹12,400", "₹72,600", false],
+              ["10 Dec", "Cane Advance", "+₹40,000", "₹1,12,600", true]
+            ]
+          : [
+              ["28 Nov", "Labour", "-₹2,500", "-₹2,500", false],
+              ["04 Dec", "Diesel", "-₹4,800", "-₹7,300", false],
+              ["08 Dec", "Tractor Service", "-₹3,200", "-₹10,500", false]
+            ];
         body.innerHTML = `
+          <div class="m-seg" style="margin-bottom:8px">
+            <button class="${isFarm ? 'active-p' : ''}" onclick="setBook('FARM')">Farm Book</button>
+            <button class="${!isFarm ? 'active-h' : ''}" onclick="setBook('DAILY')">Daily Book</button>
+          </div>
           <div class="m-card">
-            <div class="m-row"><span class="m-date-pill">Nov 2026</span><span style="font-size:0.7rem;color:var(--muted)">Monthly Ledger</span></div>
-            <div style="margin-top:10px">
-              <div style="font-size:0.7rem;color:var(--muted)">Net Balance Due</div>
-              <div style="font-size:1.45rem;font-weight:800;color:var(--forest)">₹24,650</div>
+            <div class="m-row" style="margin-bottom:6px">
+              <b style="font-size:0.78rem;color:var(--forest)">Statement of Account</b>
+              <span style="font-size:0.62rem;background:var(--forest);color:#fff;padding:2px 7px;border-radius:6px">PDF ↓</span>
             </div>
-            <div class="m-row" style="background:var(--subtle);border-radius:10px;padding:8px 10px;margin-top:10px;font-size:0.72rem">
-              <span>Earned: <b>₹25,350</b></span>
-              <span style="color:var(--red)">Adv: <b>₹700</b></span>
+            <div style="display:grid;grid-template-columns:1fr 1.6fr 1fr 1fr;background:#ebf1f8;color:#1b365d;font-size:0.58rem;font-weight:800;padding:4px 6px;border-radius:5px">
+              <span>Date</span><span>Particulars</span><span style="text-align:right">Cr/Dr</span><span style="text-align:right">Bal</span>
             </div>
-          </div>
-          ${workers.map((w, i) => `
-            <div class="m-card">
-              <div class="m-row">
-                <div>
-                  <div style="font-weight:700;font-size:0.82rem">${w.name}</div>
-                  <div style="font-size:0.68rem;color:var(--muted)">P:${20 - i * 2} • ½:${i} • A:${i}</div>
-                </div>
-                <div style="text-align:right">
-                  <div style="font-size:0.65rem;color:var(--muted)">Net Due</div>
-                  <div style="font-weight:800;color:var(--forest);font-size:0.9rem">₹${8500 - i * 1400}</div>
-                </div>
+            ${rows.map((r, i) => `
+              <div style="display:grid;grid-template-columns:1fr 1.6fr 1fr 1fr;font-size:0.62rem;padding:6px;background:${i % 2 === 0 ? 'var(--subtle)' : 'transparent'};border-radius:4px">
+                <span style="color:var(--muted)">${r[0]}</span>
+                <span style="font-weight:600">${r[1]}</span>
+                <span style="text-align:right;font-weight:700;color:${r[4] ? 'var(--green)' : 'var(--red)'}">${r[2]}</span>
+                <span style="text-align:right;font-weight:700">${r[3]}</span>
               </div>
-            </div>
-          `).join("")}
-        `;
-      } else if (tab === "crew") {
-        body.innerHTML = `
-          <div class="m-row" style="padding:2px 4px">
-            <span style="font-weight:800;font-size:0.95rem">Farm Crew</span>
-            <span class="m-date-pill">${workers.length} Active</span>
+            `).join("")}
           </div>
-          ${workers.map(w => `
-            <div class="m-card">
-              <div class="m-row">
-                <div style="display:flex;align-items:center;gap:8px">
-                  <div class="m-avatar" style="background:${w.type === 'PERMANENT' ? 'var(--blue-tint)' : 'var(--amber-tint)'};color:${w.type === 'PERMANENT' ? 'var(--blue)' : 'var(--amber)'}">${w.name[0]}</div>
-                  <div>
-                    <div style="font-weight:700;font-size:0.82rem">${w.name}</div>
-                    <span class="m-badge" style="background:${w.type === 'PERMANENT' ? 'var(--blue-tint)' : 'var(--amber-tint)'};color:${w.type === 'PERMANENT' ? 'var(--blue)' : 'var(--amber)'}">${w.type} • ${w.rate}</span>
-                  </div>
-                </div>
-                <span style="font-size:0.8rem;color:var(--forest)">📞</span>
-              </div>
-            </div>
-          `).join("")}
         `;
       } else {
-        const list = Array.from(selectedMonths);
-        const totalW = list.reduce((s, m) => s + monthData[m][0] * 1000, 0);
-        const totalA = list.reduce((s, m) => s + monthData[m][1] * 1000, 0);
         body.innerHTML = `
           <div class="m-card">
-            <div class="m-row">
-              <span style="font-weight:800;font-size:0.82rem">Choose Months</span>
-              <span style="font-size:0.68rem;color:var(--forest);font-weight:700">${list.length} selected</span>
-            </div>
-            <div class="m-months">
-              ${Object.keys(monthData).map(m => `
-                <button class="m-month-btn ${selectedMonths.has(m) ? 'selected' : ''}" onclick="toggleM('${m}')">${m}</button>
-              `).join("")}
+            <div class="m-row"><b style="font-size:0.8rem">Labour Report (Faded Table)</b><span style="font-size:0.62rem;color:var(--forest);font-weight:700">Download ↓</span></div>
+            <div style="border:1px solid #e6dfd2;border-radius:8px;overflow:hidden;margin-top:8px">
+              <div style="display:grid;grid-template-columns:1.2fr 1.4fr 0.9fr;background:#fdf4e1;color:#b45309;font-size:0.6rem;font-weight:800;padding:5px 8px">
+                <span>Date</span><span>Notes</span><span style="text-align:right">Amount</span>
+              </div>
+              <div style="display:grid;grid-template-columns:1.2fr 1.4fr 0.9fr;background:#f7f3ec;font-size:0.64rem;padding:6px 8px">
+                <span>04 Dec</span><span style="color:var(--muted)">Cash Adv</span><b style="text-align:right;color:#d99b26">₹1,500</b>
+              </div>
+              <div style="display:grid;grid-template-columns:1.2fr 1.4fr 0.9fr;font-size:0.64rem;padding:6px 8px">
+                <span>08 Dec</span><span style="color:var(--muted)">Fertilizer</span><b style="text-align:right;color:#d99b26">₹2,000</b>
+              </div>
+              <div style="display:grid;grid-template-columns:1.2fr 1.4fr 0.9fr;background:#f7f3ec;font-size:0.64rem;padding:6px 8px">
+                <span>11 Dec</span><span style="color:var(--muted)">Harvest</span><b style="text-align:right;color:#d99b26">₹1,000</b>
+              </div>
             </div>
           </div>
-          <div class="m-card">
-            <div style="font-size:0.68rem;color:var(--muted)">Net Balance Payable</div>
-            <div style="font-size:1.35rem;font-weight:800;color:var(--forest)">₹${(totalW - totalA).toLocaleString()}</div>
-            <div class="m-bars">
-              ${(list.length ? list : ["Nov"]).map(m => {
-          const [w, a] = monthData[m];
-          return `
-                  <div class="m-bar-group">
-                    <div class="m-bar-pair">
-                      <div class="m-bar-w" style="height:${Math.round(w * 1.5)}px"></div>
-                      <div class="m-bar-a" style="height:${Math.round(a * 1.5)}px"></div>
-                    </div>
-                    <div class="m-bar-lbl">${m}</div>
-                  </div>
-                `;
-        }).join("")}
-            </div>
+          <div class="m-row" style="gap:6px">
+            <div class="m-card" style="flex:1;text-align:center;padding:8px;font-size:0.66rem;font-weight:700;background:var(--forest);color:#fff">Download PDF</div>
+            <div class="m-card" style="flex:1;text-align:center;padding:8px;font-size:0.66rem;font-weight:700;border:1px solid var(--forest);color:var(--forest)">Download CSV</div>
           </div>
         `;
       }
     }
 
-    window.setAtt = (id, att) => {
-      const w = workers.find(x => x.id === id);
-      if (w) w.att = att;
-      renderTab("today");
-    };
-
-    window.toggleM = (m) => {
-      if (selectedMonths.has(m)) selectedMonths.delete(m);
-      else selectedMonths.add(m);
-      renderTab("reports");
+    window.setBook = (b) => {
+      ledgerBook = b;
+      renderTab("ledger");
     };
 
     document.querySelectorAll(".phone-nav button").forEach(btn => {
@@ -884,7 +858,7 @@
       setTimeout(() => btn.textContent = "Copy", 1500);
     }
 
-    renderTab("today");
+    renderTab("home");
   </script>
 </body>
 

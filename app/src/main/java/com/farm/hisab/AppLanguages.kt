@@ -830,18 +830,41 @@ object FarmBookPrefs {
             .apply()
     }
 
+    private fun todayKey(): String {
+        val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        return sdf.format(java.util.Date())
+    }
+
     fun getDismissedAlertIds(context: Context): Set<String> {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getStringSet("dismissed_alert_ids", emptySet())
-            ?.toSet() ?: emptySet()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val today = todayKey()
+        val savedDay = prefs.getString("dismissed_alert_date", "") ?: ""
+        if (savedDay != today) {
+            prefs.edit()
+                .putString("dismissed_alert_date", today)
+                .putStringSet("dismissed_alert_ids", emptySet())
+                .apply()
+            return emptySet()
+        }
+        return prefs.getStringSet("dismissed_alert_ids", emptySet())?.toSet() ?: emptySet()
     }
 
     fun dismissAlert(context: Context, alertId: String): Set<String> {
         val updated = getDismissedAlertIds(context) + alertId
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
+            .putString("dismissed_alert_date", todayKey())
             .putStringSet("dismissed_alert_ids", updated)
             .apply()
         return updated
+    }
+
+    fun clearDismissedAlerts(context: Context): Set<String> {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString("dismissed_alert_date", todayKey())
+            .putStringSet("dismissed_alert_ids", emptySet())
+            .apply()
+        return emptySet()
     }
 }

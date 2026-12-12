@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -70,6 +71,7 @@ fun LandingScreen(
     var showBookMenu by remember { mutableStateOf(false) }
     var showNewBookDialog by remember { mutableStateOf(false) }
     var newBookName by remember { mutableStateOf("") }
+    var showNotificationCenter by remember { mutableStateOf(false) }
 
     val seasonIncome = remember(transactions) {
         transactions.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
@@ -84,7 +86,7 @@ fun LandingScreen(
     val lastBackupTime = remember { BackupManager.getLastBackupTime(context) }
     val currentLang = LanguagePrefs.getLanguage(context)
     var dismissedAlertIds by remember { mutableStateOf(FarmBookPrefs.getDismissedAlertIds(context)) }
-    val smartAlerts = remember(activeCrops, farms, transactions, lastBackupTime, dismissedAlertIds, strings, currentLang) {
+    val allSmartAlerts = remember(activeCrops, farms, transactions, lastBackupTime, strings, currentLang) {
         SmartAlertsEngine.generateAlerts(
             crops = activeCrops.map { it.crop },
             farms = farms,
@@ -93,7 +95,10 @@ fun LandingScreen(
             locationEnabled = FarmBookPrefs.isLocationAdvisoriesEnabled(context),
             language = currentLang,
             weather = WeatherForecastService.getCachedForecast(context)
-        ).filterNot { it.id in dismissedAlertIds }
+        )
+    }
+    val smartAlerts = remember(allSmartAlerts, dismissedAlertIds) {
+        allSmartAlerts.filterNot { it.id in dismissedAlertIds }
     }
     val dailyBookOverheads = remember(transactions) {
         transactions.filter { it.farmId == null && it.cropSeasonId == null && it.type == "EXPENSE" }
@@ -115,7 +120,9 @@ fun LandingScreen(
         onSelectBook = onSelectBook,
         ownerName = ownerName,
         smartAlerts = smartAlerts,
+        allSmartAlerts = allSmartAlerts,
         onDismissAlert = { id -> dismissedAlertIds = FarmBookPrefs.dismissAlert(context, id) },
+        onRestoreAllAlerts = { dismissedAlertIds = FarmBookPrefs.clearDismissedAlerts(context) },
         onMarkAlertDone = { alert ->
             if (alert.id.contains("_scouting_")) {
                 val cropId = alert.id.removePrefix("crop_").substringBefore("_scouting_").toIntOrNull()
@@ -170,7 +177,9 @@ fun LandingScreenContent(
     onSelectBook: (String) -> Unit,
     ownerName: String = "",
     smartAlerts: List<SmartAlert> = emptyList(),
+    allSmartAlerts: List<SmartAlert> = emptyList(),
     onDismissAlert: (String) -> Unit = {},
+    onRestoreAllAlerts: () -> Unit = {},
     onMarkAlertDone: (SmartAlert) -> Unit = {},
     onQuickAdd: (String) -> Unit = {},
     shareAdjustedAmount: (Double, FarmPlot) -> Double = { amt, _ -> amt },
@@ -186,6 +195,7 @@ fun LandingScreenContent(
     var showBookMenu by remember { mutableStateOf(false) }
     var showNewBookDialog by remember { mutableStateOf(false) }
     var newBookName by remember { mutableStateOf("") }
+    var showNotificationCenter by remember { mutableStateOf(false) }
 
     val seasonIncome = remember(transactions) {
         transactions.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
@@ -278,7 +288,38 @@ fun LandingScreenContent(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(contentAlignment = Alignment.TopEnd) {
+                    IconButton(
+                        onClick = { showNotificationCenter = true },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = "Notifications",
+                            tint = SlateInk,
+                            modifier = Modifier.size(23.dp)
+                        )
+                    }
+                    if (smartAlerts.isNotEmpty()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = AbsentRed,
+                            modifier = Modifier
+                                .padding(top = 4.dp, end = 4.dp)
+                                .size(16.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = if (smartAlerts.size > 9) "9+" else "${smartAlerts.size}",
+                                    color = Color.White,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier.padding(end = 6.dp).size(40.dp)
@@ -807,6 +848,98 @@ fun LandingScreenContent(
                 }
             }
         }
+    }
+
+    if (showNotificationCenter) {
+        val activeIds = smartAlerts.map { it.id }.toSet()
+        AlertDialog(
+            onDismissRequest = { showNotificationCenter = false },
+            containerColor = CardSurface,
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Notifications, contentDescription = null, tint = ForestPrimary)
+                        Text("Notifications (${smartAlerts.size})", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = SlateInk)
+                    }
+                    if (allSmartAlerts.size > smartAlerts.size) {
+                        TextButton(onClick = { onRestoreAllAlerts() }) {
+                            Text("Show All", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ForestPrimary)
+                        }
+                    }
+                }
+            },
+            text = {
+                if (allSmartAlerts.isEmpty()) {
+                    Text("No daily smart notifications right now.", style = MaterialTheme.typography.bodyMedium, color = MutedInk)
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp)
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        allSmartAlerts.forEach { alert ->
+                            val isActive = alert.id in activeIds
+                            val isWarn = alert.severity == AlertSeverity.WARNING
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isActive && isWarn) AmberTint else if (isActive) SubtleSurface else SubtleSurface.copy(alpha = 0.45f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = alert.title,
+                                            modifier = Modifier.weight(1f),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = if (isActive) SlateInk else MutedInk
+                                        )
+                                        if (isActive) {
+                                            IconButton(
+                                                onClick = { onDismissAlert(alert.id) },
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = MutedInk, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+                                    Text(alert.message, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                                    if (isActive && alert.id.startsWith("crop_")) {
+                                        TextButton(
+                                            onClick = { onMarkAlertDone(alert) },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("✓ ${strings.markDone}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PresentGreen)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNotificationCenter = false }) {
+                    Text("Close", fontWeight = FontWeight.Bold, color = ForestPrimary)
+                }
+            }
+        )
     }
 
     if (showNewBookDialog) {
