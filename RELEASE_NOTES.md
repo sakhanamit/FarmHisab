@@ -1,4 +1,18 @@
-# FarmHisab v4.1 Release Notes
+# FarmHisab v4.4 Release Notes
+
+## What's New in v4.4
+- **Forest Green & Cream UI/UX Redesign**: Unified warm palette (`#FAF7F2` cream background, `#FFFFFF` cards, `#235D3A` forest green primary/active/income, `#B84A22` terracotta expenses/alerts) across all 4 tabs (**Home, Khata, Farms, Labour**) and **Settings**, with global month selector pills, standardized `↑ +₹` / `↓ -₹` arrows, and dual-color Income vs. Expense ratio bars.
+- **Home Screen Redesign**: Squeezed **Net Farm Balance** hero card, cleaner action grid (`My Crops`, `Log Labour`, `Parties`, `Reports`), dedicated **Pending Alerts** card, notification bell with centered unread count badge, and compact **2-column Active Farm Plots** grid with restored illustrated farmland backgrounds.
+- **Individual Farm Detail View & 7-Phase Nested Activity Log**:
+  - Dedicated **Farm Detail** route (`< Farms` back nav, `Farm Detail` title, Edit icon, keeping the **Farms** bottom tab active).
+  - **Plot Profile Card** (normalized plot name, area/location, crop + season badge, `Active` chip, `+ Crop` link) and **Net Profit & Activity Summary Card** (`Expense`, `Revenue`, `Activities` tiles + ratio bar).
+  - **7 Core Operational Phases** chronologically nested newest-first: **Land Preparation, Sowing, Irrigation, Fertilizer, Spraying, Weeding, and Harvesting** — with itemized inputs (`Seed`, `Fertilizer`, `Tractor`, `Labour`, `Tube Well Water`, etc.), phase totals, quick `+` button per phase, and **7-phase filter chips**.
+  - **Optional / Zero-Cost Expenses**: Removed mandatory expense validation across all 7 phases so zero-cost tasks save immediately and show a **`No cost`** pill badge.
+  - **Multi-Activity Same-Day Batching & Custom Input**: Log multiple tasks done on the same day (e.g., Seed + Fertilizer + Tractor + Labour during Sowing) in one save, type custom activities via **`+ Custom`**, and **Edit / Mark Paid / Delete** any logged activity from its detail dialog.
+- **Farms Tab Reset Fix & Compact 2-Column Grid**: Tapping the **Farms** bottom tab always resets to the **Farms & Land Area** overview screen with unit-aware summary (`Bigha`/`Acres`), `+ Add Farm` button, and compact 2-column farmland cards with restored crop illustrations.
+- **Swipeable Khata Ledger & Safe Delete**: Removed the redundant Farm Book banner, added **HorizontalPager** swipe between **Farm Book** and **Daily Book** with page indicator dots and side peek, replaced *Reports* filter with **`Pending`**, moved deletion to **swipe-to-delete** (removed inline trash icons), cross-linked plot badges to Farm Detail, and switched to a single circular dark green `+` FAB.
+- **Labour Screen Redesign**: Labour summary card with **Paid** (green dot), **Due** (amber dot), and Active Workers count; **`All / Daily / Contract / Due`** pill filters; outlined **`Pay Now` / `Mark Paid`** CTAs; unified header search; fixed `< Today >` date pill alignment; and single circular `+` FAB.
+- **Google Drive Backup & Restore Guidance**: Added a clear tip advising farmers to keep a cloud copy in Google Drive, direct **Save Copy in Google Drive** action, **Choose Drive Folder (Remembered)**, and **Restore from Saved Location** opening the exact same saved URI (`EXTRA_INITIAL_URI`).
 
 ## What's New in v4.1
 - **Automated Crop Cycle Notification Engine & Weather Integration**: Predefined milestone schedules for **Wheat**, **Sugarcane**, **Mustard**, and **Paddy** (irrigation, fertilization, pesticide spray) calculated per farm plot from sowing dates, with a daily background service/scheduler (`CropCycleNotificationService` + `CropCycleCheckReceiver`) that sends localized push notifications naming the specific farm and action — and adjusts irrigation alerts for **local rain or frost forecasts** via Open-Meteo.

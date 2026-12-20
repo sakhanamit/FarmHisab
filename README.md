@@ -4,12 +4,12 @@
 
 **Complete offline-first Android ledger for farm income, expenses, crops, contracts, party khata, and labour payroll.**
 
-[![Release](https://img.shields.io/badge/Release-v4.3-1B365D?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.3)
+[![Release](https://img.shields.io/badge/Release-v4.4-235D3A?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.4)
 [![Platform](https://img.shields.io/badge/Android-API%2026%2B-0F766E?style=flat-square&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-294D82?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-2E7D4F?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Room](https://img.shields.io/badge/Database-Room%20SQLite-D99B26?style=flat-square)](https://developer.android.com/training/data-storage/room)
 
-[**Download v4.3 APK (5.5 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
+[**Download v4.4 APK (5.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
 
 </div>
 
@@ -18,6 +18,18 @@
 ## Your Data Stays With You
 
 **FarmHisab** works 100% offline with Room SQLite — no account or login required. Use it in your farm or village without internet. Internet is only needed when you choose Google Drive backup or check for app updates.
+
+---
+
+## What's New in v4.4
+
+- **Forest Green & Cream UI/UX Redesign**: Cohesive warm cream canvas, white elevated cards, forest green primary (`#235D3A`), and terracotta expenses (`#B84A22`) across **Home, Khata, Farms, Labour**, and **Settings**.
+- **Individual Farm Detail View & 7-Phase Nested Activity Log**: Dedicated **Farm Detail** screen with plot profile card, Net Profit/Expense/Revenue/Activities KPI summary, **7 core operational phase filters** (*Land Preparation, Sowing, Irrigation, Fertilizer, Spraying, Weeding, Harvesting*), chronological timeline with itemized nested inputs, and **`+ Add` / `Edit Activity` / `Delete`** controls.
+- **Optional Zero-Cost Activities & Same-Day Batching**: Log activities with optional or `₹0` expense (e.g., personal tube well irrigation, family labour, saved seeds) displayed as **`No cost`**. Add multiple same-day activities in one tap (`Add More Activity`), or type custom activities via **`+ Custom`**.
+- **Compact 2-Column Farm Grids with Restored Farmland Backgrounds**: Both **Home** and **Farms** display compact 2-column plot cards with illustrated crop backgrounds, index badges, stage pills, normalized plot names, and profit/loss footers. Tapping the **Farms** bottom tab always resets to the overview screen.
+- **Swipeable Khata & Safe Deletion**: Horizontal swipe pager between **Farm Book** and **Daily Book** with page indicator dots, fixed `↑ +₹` / `↓ -₹` directional arrows, dual-color ratio bars, `All / Income / Expense / Pending` pills, swipe-to-delete (no inline trash icons), cross-linked plot badges, and a single circular `+` FAB.
+- **Google Drive Backup & Restore Guidance**: Farmer-friendly tips to keep a backup copy in Google Drive, direct **Save Copy in Google Drive** action, remembered Drive folder (`EXTRA_INITIAL_URI`), and one-tap **Restore from Saved Location**.
+- **Labour Hub Polish & Unified Search**: Labour summary card with green `Paid` / amber `Due` dots, `All / Daily / Contract / Due` filters, single circular `+` FAB, fixed `< Today >` date pill alignment, and unified header search across all Labour sub-tabs.
 
 ---
 
@@ -40,7 +52,7 @@
 
 ---
 
-## Key Features (v4.3)
+## Key Features (v4.4)
 
 <table>
   <tr>

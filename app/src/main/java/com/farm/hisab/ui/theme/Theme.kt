@@ -30,13 +30,13 @@ val SubtleSurface: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF222C38) else Color(0xFFF2ECE1)
 
 val ForestPrimary: Color
-    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF5B8DEF) else Color(0xFF1B365D)
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF52B788) else Color(0xFF235D3A)
 
 val ForestAccent: Color
-    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF7AA5F8) else Color(0xFF294D82)
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF74C69D) else Color(0xFF2E7D4F)
 
 val ForestTint: Color
-    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF1D2C42) else Color(0xFFEBF1F8)
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF183123) else Color(0xFFE8F3EC)
 
 val HarvestAmber: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xFFF5B841) else Color(0xFFD99B26)
@@ -63,10 +63,10 @@ val TemporaryTint: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF332917) else Color(0xFFFFF6E5)
 
 val PresentGreen: Color
-    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF2DD4BF) else Color(0xFF0F766E)
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF52B788) else Color(0xFF1E7B47)
 
 val PresentTint: Color
-    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF142E2C) else Color(0xFFE6F4F1)
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF163322) else Color(0xFFE7F5ED)
 
 val HalfAmber: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xFFF5B841) else Color(0xFFD99B26)
@@ -81,10 +81,10 @@ val AbsentTint: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF361F18) else Color(0xFFFBECE7)
 
 private val EditorialColorScheme = lightColorScheme(
-    primary = Color(0xFF1B365D),
+    primary = Color(0xFF235D3A),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFEBF1F8),
-    onPrimaryContainer = Color(0xFF1B365D),
+    primaryContainer = Color(0xFFE8F3EC),
+    onPrimaryContainer = Color(0xFF1B4332),
     secondary = Color(0xFFD99B26),
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFFDF4E1),
@@ -151,10 +151,10 @@ private val EditorialTypography = Typography(
 )
 
 private val DarkEditorialColorScheme = darkColorScheme(
-    primary = Color(0xFF4B7BB8),
+    primary = Color(0xFF52B788),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF1F2E42),
-    onPrimaryContainer = Color(0xFFE9EFF6),
+    primaryContainer = Color(0xFF183123),
+    onPrimaryContainer = Color(0xFFE8F3EC),
     secondary = Color(0xFFF0B43B),
     onSecondary = Color(0xFF1A1F24),
     background = Color(0xFF11161C),

@@ -27,13 +27,14 @@ import com.farm.hisab.ui.theme.*
 @Composable
 fun CrewScreen(
     viewModel: FarmViewModel,
+    externalSearchQuery: String = "",
     onSelectWorker: (Worker) -> Unit,
     onAddWorker: () -> Unit = {}
 ) {
     val workers by viewModel.workers.collectAsState()
     val strings = com.farm.hisab.LocalAppStrings.current
     val context = LocalContext.current
-    var searchQuery by remember { mutableStateOf("") }
+    val searchQuery = externalSearchQuery
     var editingWorker by remember { mutableStateOf<Worker?>(null) }
     var deletingWorker by remember { mutableStateOf<Worker?>(null) }
 
@@ -48,7 +49,7 @@ fun CrewScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 88.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp)
     ) {
         item {
             Row(
@@ -58,7 +59,7 @@ fun CrewScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Farm Crew", style = MaterialTheme.typography.titleLarge, color = SlateInk)
-                    Surface(shape = RoundedCornerShape(20.dp), color = ForestTint) {
+                    Surface(shape = RoundedCornerShape(999.dp), color = ForestTint) {
                         Text(
                             text = "${workers.size} Active",
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -68,38 +69,7 @@ fun CrewScreen(
                         )
                     }
                 }
-                FilledTonalButton(
-                    onClick = onAddWorker,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = ForestTint,
-                        contentColor = ForestPrimary
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(strings.addWorkerLabel, fontWeight = FontWeight.SemiBold)
-                }
             }
-        }
-
-        item {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text(strings.searchWorkerHint) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = ForestPrimary) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = CardSurface,
-                    unfocusedContainerColor = CardSurface,
-                    focusedBorderColor = ForestPrimary,
-                    unfocusedBorderColor = CardBorder
-                )
-            )
         }
 
         if (filteredWorkers.isEmpty()) {

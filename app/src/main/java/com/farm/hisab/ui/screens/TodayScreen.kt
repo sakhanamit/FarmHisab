@@ -37,6 +37,7 @@ import java.util.*
 @Composable
 fun TodayScreen(
     viewModel: FarmViewModel,
+    externalSearchQuery: String = "",
     onSelectWorker: (Worker) -> Unit
 ) {
     val selectedDate by viewModel.selectedDate.collectAsState()
@@ -53,6 +54,7 @@ fun TodayScreen(
         farms = farms,
         dailyLogs = dailyLogs,
         todayStats = todayStats,
+        externalSearchQuery = externalSearchQuery,
         onSetSelectedDate = { viewModel.setSelectedDate(it) },
         onSaveLog = { date, workerId, attendance, advancePaid, notes, otHours ->
             viewModel.saveLog(date, workerId, attendance, advancePaid, notes, otHours)
@@ -72,13 +74,14 @@ fun TodayScreenContent(
     farms: List<FarmPlot>,
     dailyLogs: List<DailyLog>,
     todayStats: TodaySummaryStats,
+    externalSearchQuery: String = "",
     onSetSelectedDate: (String) -> Unit = {},
     onSaveLog: (date: String, workerId: Int, attendance: Double, advancePaid: Double, notes: String, otHours: Double) -> Unit = { _, _, _, _, _, _ -> },
     onPayCrewToLedger: (Worker, Double, Int?, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
     onSelectWorker: (Worker) -> Unit = {}
 ) {
     var filterType by remember { mutableStateOf("ALL") }
-    var searchQuery by remember { mutableStateOf("") }
+    val searchQuery = externalSearchQuery
     var linkedFarmId by remember { mutableStateOf<Int?>(null) } // null = Daily Book
     var advanceDialogTarget by remember { mutableStateOf<Pair<Worker, DailyLog?>?>(null) }
 
@@ -132,15 +135,15 @@ fun TodayScreenContent(
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp)
     ) {
         // Clean Light Fintech Hero Card (Affirm / Starling style)
         item {
             LedgerCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
@@ -155,12 +158,14 @@ fun TodayScreenContent(
 
                         Surface(
                             onClick = { openCalendarPicker() },
-                            shape = RoundedCornerShape(20.dp),
-                            color = ForestTint
+                            shape = RoundedCornerShape(999.dp),
+                            color = ForestTint,
+                            modifier = Modifier.weight(1f)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
                             ) {
                                 Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -168,7 +173,10 @@ fun TodayScreenContent(
                                     text = if (selectedDate == todayDateString) "Today • $prettyDate" else prettyDate,
                                     color = ForestPrimary,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -225,29 +233,13 @@ fun TodayScreenContent(
             }
         }
 
-        // Search & Segmented Control (Apple Wallet / Revolut style)
+        // Segmented Filter Control (search is unified in the Labour top header)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search worker by name or phone") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MutedInk) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = CardSurface,
-                        unfocusedContainerColor = CardSurface,
-                        focusedBorderColor = ForestPrimary,
-                        unfocusedBorderColor = CardBorder
-                    )
-                )
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(999.dp))
                         .background(SubtleSurface)
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp)

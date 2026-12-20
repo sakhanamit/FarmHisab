@@ -64,6 +64,12 @@ object BackupManager {
             .getString(KEY_LINKED_URI, null).isNullOrBlank()
     }
 
+    fun getLinkedBackupUri(context: Context): Uri? {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_LINKED_URI, null)
+        return raw?.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+    }
+
     suspend fun syncToLinkedUri(context: Context) {
         val uriStr = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_LINKED_URI, null) ?: return

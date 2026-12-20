@@ -99,7 +99,7 @@ fun MoreScreen(
                     IosInsetDivider()
                     IosSettingsRow(
                         icon = Icons.Default.Groups,
-                        badgeColor = PermanentBlue,
+                        badgeColor = ForestAccent,
                         title = strings.navLabour,
                         subtitle = strings.labourSubtitle,
                         onClick = onOpenLabour

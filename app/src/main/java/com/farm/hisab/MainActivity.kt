@@ -108,6 +108,7 @@ fun FarmHisabApp(
     var currentScreen by remember { mutableStateOf("SPLASH") }
     var showSettingsCard by remember { mutableStateOf(false) }
     var selectedFarmLedgerId by remember { mutableStateOf<Int?>(null) }
+    var farmsResetNonce by remember { mutableIntStateOf(0) }
     var reportInitialBookMode by remember { mutableStateOf("FARM") }
     var showAddWorkerDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
@@ -239,7 +240,10 @@ fun FarmHisabApp(
                 FarmsScreen(
                     viewModel = viewModel,
                     initialFarmId = selectedFarmLedgerId,
-                    onBack = { currentScreen = "MAIN" }
+                    onBack = {
+                        selectedFarmLedgerId = null
+                        currentScreen = "MAIN"
+                    }
                 )
             }
             "MY_CROPS" -> {
@@ -400,7 +404,13 @@ fun FarmHisabApp(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxHeight()
-                                                .clickable { viewModel.setCurrentTab(index) },
+                                                .clickable {
+                                                    if (index == 2) {
+                                                        selectedFarmLedgerId = null
+                                                        farmsResetNonce++
+                                                    }
+                                                    viewModel.setCurrentTab(index)
+                                                },
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.Center
                                         ) {
@@ -464,6 +474,7 @@ fun FarmHisabApp(
                                     onNavigateTab = { viewModel.setCurrentTab(it) },
                                     onOpenFarms = {
                                         selectedFarmLedgerId = null
+                                        farmsResetNonce++
                                         viewModel.setCurrentTab(2)
                                     },
                                     onOpenMyCrops = {
@@ -492,11 +503,16 @@ fun FarmHisabApp(
                                         reportInitialBookMode = mode
                                         currentScreen = "REPORTS"
                                     },
+                                    onOpenFarmDetail = { farmId ->
+                                        selectedFarmLedgerId = farmId
+                                        currentScreen = "FARMS"
+                                    },
                                     onOpenSettings = { showSettingsCard = true }
                                 )
                                 2 -> FarmsAndCropsHubScreen(
                                     viewModel = viewModel,
                                     initialFarmId = selectedFarmLedgerId,
+                                    resetNonce = farmsResetNonce,
                                     onOpenSettings = { showSettingsCard = true }
                                 )
                                 else -> Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -764,17 +780,21 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                 BackupManager.writeBackupToUri(context, uri)
                 withContext(Dispatchers.Main) {
                     lastBackup = BackupManager.getLastBackupTime(context)
-                    Toast.makeText(context, "Auto-sync backup linked & saved!", Toast.LENGTH_SHORT).show()
+                    lastBackupSize = BackupManager.getLastBackupSize(context)
+                    statusBanner = false to "Backup saved! Next time you restore, we'll open this same location."
+                    Toast.makeText(context, "Backup saved! Location remembered for restore.", Toast.LENGTH_LONG).show()
                 }
             }
         }
     }
 
-    val restoreLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
+    val restoreFromLocationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri: Uri? = result.data?.data
         if (uri != null) {
             scope.launch(Dispatchers.IO) {
+                BackupManager.setLinkedBackupUri(context, uri)
                 val ok = BackupManager.restoreFromUri(context, uri)
                 withContext(Dispatchers.Main) {
                     Toast.makeText(context, if (ok) "Backup restored successfully!" else "Invalid backup file", Toast.LENGTH_LONG).show()
@@ -782,6 +802,49 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+
+    fun launchSaveToDriveDirectly() {
+        scope.launch(Dispatchers.IO) {
+            val file = BackupManager.createLocalBackupFile(context)
+            withContext(Dispatchers.Main) {
+                lastBackup = BackupManager.getLastBackupTime(context)
+                lastBackupSize = BackupManager.getLastBackupSize(context)
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                val driveIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    setPackage("com.google.android.apps.docs")
+                }
+                if (driveIntent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(driveIntent)
+                    statusBanner = false to "Opened Google Drive. Pick your folder & tap Save — keep it safe for any new phone."
+                } else {
+                    val chooser = Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        },
+                        "Save Backup Copy to Google Drive"
+                    )
+                    context.startActivity(chooser)
+                }
+            }
+        }
+    }
+
+    fun launchRestoreSameLocation() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            val savedUri = BackupManager.getLinkedBackupUri(context)
+            if (savedUri != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, savedUri)
+            }
+        }
+        restoreFromLocationLauncher.launch(intent)
     }
 
     AlertDialog(
@@ -807,12 +870,17 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                         )
                     }
                 }
-                Surface(shape = RoundedCornerShape(10.dp), color = PresentTint) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = AmberTint,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, HarvestAmber.copy(alpha = 0.4f))
+                ) {
                     Text(
-                        text = "Google Drive Auto-Backup & New-Device Auto-Restore is enabled via Android Backup.",
+                        text = "Tip: Always save a copy of your backup in Google Drive so your farm records stay safe even if you lose or change your phone.",
                         modifier = Modifier.padding(10.dp),
                         style = MaterialTheme.typography.labelSmall,
-                        color = PresentGreen
+                        fontWeight = FontWeight.SemiBold,
+                        color = SlateInk
                     )
                 }
                 Surface(shape = RoundedCornerShape(10.dp), color = SubtleSurface, modifier = Modifier.fillMaxWidth()) {
@@ -899,7 +967,7 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                 if (isSyncing) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = ForestPrimary)
                 }
-                // Primary Local Backup Section (2 primary buttons only)
+                // Primary Backup Actions (Save Local + Save Copy to Google Drive)
                 Button(
                     onClick = {
                         scope.launch {
@@ -911,47 +979,52 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                             lastBackup = BackupManager.getLastBackupTime(context)
                             lastBackupSize = BackupManager.getLastBackupSize(context)
                             isSyncing = false
-                            Toast.makeText(context, "Local backup saved ($lastBackupSize)", Toast.LENGTH_SHORT).show()
+                            statusBanner = false to "Local backup saved ($lastBackupSize). Now tap 'Save Copy to Google Drive' below to keep a safe cloud copy."
+                            Toast.makeText(context, "Saved! Advice: keep a copy in Google Drive.", Toast.LENGTH_LONG).show()
                         }
                     },
                     enabled = !isSyncing,
                     colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Save Local Backup", fontWeight = FontWeight.Bold)
                 }
 
                 Button(
-                    onClick = {
-                        scope.launch(Dispatchers.IO) {
-                            val file = BackupManager.createLocalBackupFile(context)
-                            withContext(Dispatchers.Main) {
-                                lastBackup = BackupManager.getLastBackupTime(context)
-                                lastBackupSize = BackupManager.getLastBackupSize(context)
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                val share = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/json"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(share, "Share FarmHisab Backup"))
-                            }
-                        }
-                    },
+                    onClick = { launchSaveToDriveDirectly() },
                     enabled = !isSyncing,
                     colors = ButtonDefaults.buttonColors(containerColor = PresentGreen),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Share Backup File", fontWeight = FontWeight.Bold)
+                    Text("Save Copy in Google Drive", fontWeight = FontWeight.Bold)
                 }
 
-                TextButton(
-                    onClick = { restoreLauncher.launch(arrayOf("application/json")) },
+                OutlinedButton(
+                    onClick = {
+                        saveToDriveOrStorageLauncher.launch("farmhisab_backup.json")
+                    },
+                    enabled = !isSyncing,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, ForestPrimary),
+                    shape = RoundedCornerShape(999.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Restore from JSON File", color = HarvestAmber, fontWeight = FontWeight.SemiBold)
+                    Text("Choose Drive Folder (Remembered)", fontWeight = FontWeight.Bold, color = ForestPrimary, fontSize = 12.sp)
+                }
+
+                OutlinedButton(
+                    onClick = { launchRestoreSameLocation() },
+                    border = androidx.compose.foundation.BorderStroke(1.dp, HarvestAmber),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (BackupManager.hasLinkedUri(context)) "Restore from Saved Location" else "Restore from Google Drive / File",
+                        color = TemporaryOrange,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
                 }
 
                 HorizontalDivider(color = CardBorder)

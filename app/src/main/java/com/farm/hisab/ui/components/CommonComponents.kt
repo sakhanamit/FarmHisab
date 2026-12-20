@@ -1026,3 +1026,313 @@ fun farmCropVisualStyle(cropName: String?): FarmCropVisualStyle {
         )
     }
 }
+
+/**
+ * Normalizes plot names across Home, Khata, and Farms so spacing/casing mismatches never appear.
+ */
+fun normalizePlotName(raw: String): String {
+    return raw.trim()
+        .replace(Regex("\\s+"), " ")
+        .split(" ")
+        .joinToString(" ") { word ->
+            if (word.isNotEmpty() && word[0].isLowerCase()) {
+                word.replaceFirstChar { it.uppercaseChar() }
+            } else {
+                word
+            }
+        }
+}
+
+/**
+ * Extracts a numeric acreage value from free-form strings like "5.5 Acres", "10 acre", "7".
+ */
+fun parseAcresValue(area: String): Double {
+    val match = Regex("[0-9]+(?:\\.[0-9]+)?").find(area.replace(",", "")) ?: return 0.0
+    return match.value.toDoubleOrNull() ?: 0.0
+}
+
+/**
+ * Dual-color horizontal progress bar showing Income (forest green) vs Expense (terracotta) share.
+ */
+@Composable
+fun IncomeExpenseRatioBar(
+    income: Double,
+    expense: Double,
+    modifier: Modifier = Modifier,
+    heightDp: Int = 8,
+    incomeColor: Color = PresentGreen,
+    expenseColor: Color = AbsentRed,
+    trackColor: Color = SubtleSurface
+) {
+    val safeIncome = income.coerceAtLeast(0.0)
+    val safeExpense = expense.coerceAtLeast(0.0)
+    val total = safeIncome + safeExpense
+    val incomeFraction = if (total > 0.0) (safeIncome / total).toFloat().coerceIn(0f, 1f) else 0.5f
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(heightDp.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(trackColor),
+        horizontalArrangement = Arrangement.spacedBy(if (total > 0.0 && safeIncome > 0.0 && safeExpense > 0.0) 2.dp else 0.dp)
+    ) {
+        if (total <= 0.0) {
+            Box(modifier = Modifier.fillMaxSize().background(trackColor))
+        } else {
+            if (safeIncome > 0.0) {
+                Box(
+                    modifier = Modifier
+                        .weight(incomeFraction.coerceAtLeast(0.02f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(incomeColor)
+                )
+            }
+            if (safeExpense > 0.0) {
+                Box(
+                    modifier = Modifier
+                        .weight((1f - incomeFraction).coerceAtLeast(0.02f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(expenseColor)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Standardized capsule / status pill with generous padding so labels never clip at card edges.
+ */
+@Composable
+fun StatusPillTag(
+    text: String,
+    bgColor: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+    borderColor: Color? = null,
+    maxLines: Int = 1,
+    onClick: (() -> Unit)? = null
+) {
+    val shape = RoundedCornerShape(999.dp)
+    val clickableMod = if (onClick != null) modifier.clip(shape).clickable(onClick = onClick) else modifier
+    Surface(
+        modifier = clickableMod,
+        shape = shape,
+        color = bgColor,
+        border = borderColor?.let { BorderStroke(1.dp, it) }
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = textColor,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = maxLines,
+            softWrap = maxLines > 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Standardized month/date selector pill used in global tab headers (e.g. "Dec 2026 ⌄").
+ */
+@Composable
+fun GlobalMonthPill(
+    yearMonth: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(999.dp),
+        color = CardSurface,
+        border = BorderStroke(1.dp, CardBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = formatYearMonthLabel(yearMonth),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = SlateInk,
+                maxLines = 1,
+                softWrap = false
+            )
+            Text(
+                text = "⌄",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MutedInk
+            )
+        }
+    }
+}
+
+fun formatIncomeArrow(amount: Double): String = "↑ ${formatInrSigned(amount, isIncome = true)}"
+
+fun formatExpenseArrow(amount: Double): String = "↓ ${formatInrSigned(amount, isIncome = false)}"
+
+/**
+ * Compact 2-column farmland card shared between Home and Farms overview grids.
+ */
+@Composable
+fun CompactFarmPlotCard(
+    index: Int,
+    farm: com.farm.hisab.FarmPlot,
+    cropName: String?,
+    netProfit: Double,
+    yieldQuintals: Double,
+    stageLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cropStyle = farmCropVisualStyle(cropName)
+    val isProfit = netProfit >= 0.0
+    val (stageBg, stageFg) = when (stageLabel) {
+        "Harvesting" -> Color(0xE6B45309) to Color.White
+        "Sowing" -> Color(0xE6235D3A) to Color.White
+        "Growing" -> Color(0xE61E7B47) to Color.White
+        "Idle" -> Color(0xCC334155) to Color.White
+        else -> Color(0xE6235D3A) to Color.White
+    }
+    val metaLine = listOfNotNull(
+        farm.area.takeIf { it.isNotBlank() },
+        cropName?.takeIf { it.isNotBlank() }
+    ).joinToString(" • ").ifBlank { "No active crop" }
+
+    Surface(
+        modifier = modifier
+            .height(152.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = CardSurface,
+        border = BorderStroke(1.5.dp, cropStyle.accentColor.copy(alpha = 0.72f)),
+        shadowElevation = 2.dp
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(id = cropStyle.bgRes),
+                contentDescription = farm.name,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color(0xB80F172A),
+                                0.45f to cropStyle.topOverlay.copy(alpha = 0.58f),
+                                0.72f to cropStyle.midOverlay,
+                                1.0f to cropStyle.bottomOverlay
+                            )
+                        )
+                    )
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(11.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xCC0F172A)
+                    ) {
+                        Text(
+                            text = "#$index",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    StatusPillTag(
+                        text = stageLabel,
+                        bgColor = stageBg,
+                        textColor = stageFg
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = normalizePlotName(farm.name),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = metaLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFE2E8F0),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xA60F172A))
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isProfit) "Net Profit" else "Net Loss",
+                            fontSize = 9.sp,
+                            color = Color(0xFFCBD5E1),
+                            maxLines = 1
+                        )
+                        Text(
+                            text = formatInrSigned(netProfit, isIncome = isProfit),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isProfit) Color(0xFF86EFAC) else Color(0xFFFCA5A5),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                    if (yieldQuintals > 0.0) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xCCFFFFFF)
+                        ) {
+                            Text(
+                                text = "${String.format(Locale.US, "%.1f", yieldQuintals)} q",
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF1E293B),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+

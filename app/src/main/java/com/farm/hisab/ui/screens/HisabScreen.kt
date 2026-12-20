@@ -1,9 +1,12 @@
 package com.farm.hisab.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -15,7 +18,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.farm.hisab.FarmPlot
@@ -28,6 +33,7 @@ import com.farm.hisab.ui.theme.*
 @Composable
 fun HisabScreen(
     viewModel: FarmViewModel,
+    searchQuery: String = "",
     onSelectWorker: (Worker) -> Unit
 ) {
     val selectedMonth by viewModel.selectedMonth.collectAsState()
@@ -39,104 +45,158 @@ fun HisabScreen(
     var showMonthPicker by remember { mutableStateOf(false) }
     var editingWorker by remember { mutableStateOf<Worker?>(null) }
     var payCrewTarget by remember { mutableStateOf<WorkerMonthlySummary?>(null) }
+    var workerFilter by remember { mutableStateOf("ALL") } // ALL, DAILY, CONTRACT, DUE
+
+    val filteredSummaries = remember(summaries, workerFilter, searchQuery) {
+        summaries.filter { s ->
+            val matchesSearch = searchQuery.isBlank() ||
+                s.worker.name.contains(searchQuery, ignoreCase = true) ||
+                s.worker.phone.contains(searchQuery)
+            val isDaily = s.worker.type.equals("DAILY", ignoreCase = true) || s.worker.type.equals("TEMPORARY", ignoreCase = true)
+            val isContract = !isDaily
+            val matchesFilter = when (workerFilter) {
+                "DAILY" -> isDaily
+                "CONTRACT" -> isContract
+                "DUE" -> s.netPayable > 0.0
+                else -> true
+            }
+            matchesSearch && matchesFilter
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 92.dp)
     ) {
-        // Clean Light Fintech Hero Balance Card (Wise / Afterpay style)
+        // Labour Summary Card: Total Wages, Paid (green dot), Due (amber dot), Active Workers
         item {
             LedgerCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(
-                            onClick = { viewModel.setSelectedMonth(shiftYearMonth(selectedMonth, -1)) },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(SubtleSurface)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous Month", tint = SlateInk)
+                        Column {
+                            Text("Total Wages", style = MaterialTheme.typography.labelMedium, color = MutedInk)
+                            Text(
+                                text = formatInr(overallStats.totalGrossPayable),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = ForestPrimary
+                            )
                         }
-
-                        Surface(
-                            onClick = { showMonthPicker = true },
-                            shape = RoundedCornerShape(20.dp),
-                            color = ForestTint
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = formatYearMonthLabel(selectedMonth),
-                                    color = ForestPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = { viewModel.setSelectedMonth(shiftYearMonth(selectedMonth, 1)) },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(SubtleSurface)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next Month", tint = SlateInk)
-                        }
-                    }
-
-                    Column {
-                        Text("Net Balance Due", style = MaterialTheme.typography.labelMedium, color = MutedInk)
-                        Text(
-                            text = "₹${overallStats.totalNetPayable.toInt()}",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = ForestPrimary
+                        StatusPillTag(
+                            text = "${summaries.size} Active",
+                            bgColor = ForestTint,
+                            textColor = ForestPrimary
                         )
                     }
+
+                    IncomeExpenseRatioBar(
+                        income = overallStats.totalAdvanceGiven,
+                        expense = overallStats.totalNetPayable.coerceAtLeast(0.0),
+                        heightDp = 8,
+                        incomeColor = PresentGreen,
+                        expenseColor = HarvestAmber
+                    )
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(SubtleSurface)
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
-                            Text("Gross Earned", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                            Text("₹${overallStats.totalGrossPayable.toInt()}", style = MaterialTheme.typography.titleMedium, color = SlateInk, fontWeight = FontWeight.Bold)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(PresentGreen))
+                            Column {
+                                Text("Paid", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                                Text(
+                                    text = formatInr(overallStats.totalAdvanceGiven),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PresentGreen,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("Advances Paid", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                            Text("₹${overallStats.totalAdvanceGiven.toInt()}", style = MaterialTheme.typography.titleMedium, color = AbsentRed, fontWeight = FontWeight.Bold)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(HarvestAmber))
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("Due", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                                Text(
+                                    text = formatInr(overallStats.totalNetPayable.coerceAtLeast(0.0)),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TemporaryOrange,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        if (summaries.isEmpty()) {
+        // Pill Filter Row: All, Daily, Contract, Due
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "ALL" to "All",
+                    "DAILY" to "Daily",
+                    "CONTRACT" to "Contract",
+                    "DUE" to "Due"
+                ).forEach { (key, label) ->
+                    val active = workerFilter == key
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { workerFilter = key },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (active) ForestPrimary else CardSurface,
+                        border = BorderStroke(1.dp, if (active) ForestPrimary else CardBorder)
+                    ) {
+                        Text(
+                            text = label,
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                            textAlign = TextAlign.Center,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) Color.White else SlateInk
+                        )
+                    }
+                }
+            }
+        }
+
+        if (filteredSummaries.isEmpty()) {
             item {
                 LedgerCard {
                     Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        Text("No worker records for this month", color = MutedInk)
+                        Text("No matching worker records for this month", color = MutedInk)
                     }
                 }
             }
         } else {
-            items(summaries, key = { it.worker.id }) { summary ->
+            items(filteredSummaries, key = { it.worker.id }) { summary ->
+                val isDue = summary.netPayable > 0.0
+                val isDaily = summary.worker.type.equals("DAILY", ignoreCase = true) ||
+                    summary.worker.type.equals("TEMPORARY", ignoreCase = true)
                 LedgerCard(onClick = { onSelectWorker(summary.worker) }) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -147,29 +207,21 @@ fun HisabScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                 WorkerAvatar(summary.worker)
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Column {
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(summary.worker.name, style = MaterialTheme.typography.titleMedium, color = SlateInk)
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    WorkerTypeChip(summary.worker)
+                                    val rateLabel = if (isDaily) {
+                                        "Daily • ₹${summary.worker.rate.toInt()}/d × ${summary.totalAttendanceDays}d"
+                                    } else {
+                                        "Contract • ₹${summary.worker.rate.toInt()}/mo"
+                                    }
+                                    Text(rateLabel, style = MaterialTheme.typography.labelSmall, color = MutedInk)
                                 }
                             }
-                            IconButton(onClick = { editingWorker = summary.worker }) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit Worker", tint = MutedInk, modifier = Modifier.size(18.dp))
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(SubtleSurface)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("P: ${summary.fullDaysCount}", style = MaterialTheme.typography.labelMedium, color = PresentGreen, fontWeight = FontWeight.Bold)
-                            Text("½: ${summary.halfDaysCount}", style = MaterialTheme.typography.labelMedium, color = HalfAmber, fontWeight = FontWeight.Bold)
-                            Text("A: ${summary.absentDaysCount}", style = MaterialTheme.typography.labelMedium, color = AbsentRed, fontWeight = FontWeight.Bold)
-                            Text("Total: ${summary.totalAttendanceDays}d", style = MaterialTheme.typography.labelMedium, color = SlateInk, fontWeight = FontWeight.Bold)
+                            StatusPillTag(
+                                text = if (isDue) "Due" else "Paid",
+                                bgColor = if (isDue) AmberTint else PresentTint,
+                                textColor = if (isDue) TemporaryOrange else PresentGreen
+                            )
                         }
 
                         Row(
@@ -178,24 +230,33 @@ fun HisabScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("Earned: ₹${summary.grossSalary.toInt()}", style = MaterialTheme.typography.labelMedium, color = MutedInk)
-                                Text("Advance: ₹${summary.totalAdvancePaid.toInt()}", style = MaterialTheme.typography.labelMedium, color = AbsentRed)
+                                Text("Earned: ${formatInr(summary.grossSalary)}", style = MaterialTheme.typography.labelMedium, color = MutedInk)
+                                Text("Paid: ${formatInr(summary.totalAdvancePaid)}", style = MaterialTheme.typography.labelMedium, color = PresentGreen, fontWeight = FontWeight.SemiBold)
                             }
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Net Due", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                                Text(
-                                    text = "₹${summary.netPayable.toInt()}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (summary.netPayable >= 0) ForestPrimary else AbsentRed
-                                )
-                                val strings = com.farm.hisab.LocalAppStrings.current
-                                FilledTonalButton(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (isDue) {
+                                    Text(
+                                        text = formatInr(summary.netPayable),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = TemporaryOrange
+                                    )
+                                }
+                                OutlinedButton(
                                     onClick = { payCrewTarget = summary },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(1.dp, ForestPrimary),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                                 ) {
-                                    Text(strings.payCrew, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (isDue) "Pay Now" else "Mark Paid",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ForestPrimary
+                                    )
                                 }
                             }
                         }

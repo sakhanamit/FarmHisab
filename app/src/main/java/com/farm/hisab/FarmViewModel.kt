@@ -394,8 +394,8 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveTransaction(tx: FarmTransaction) = viewModelScope.launch(Dispatchers.IO) {
-        if (tx.totalAmount <= 0.0) return@launch
-        val clampedPaid = tx.paidAmount.coerceIn(0.0, tx.totalAmount)
+        if (tx.totalAmount < 0.0) return@launch
+        val clampedPaid = tx.paidAmount.coerceIn(0.0, tx.totalAmount.coerceAtLeast(0.0))
         dao.saveTransaction(tx.copy(paidAmount = clampedPaid))
     }
 
