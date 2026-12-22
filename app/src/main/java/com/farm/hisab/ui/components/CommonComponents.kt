@@ -494,12 +494,21 @@ fun AddWorkerDialog(
     var workerType by remember { mutableStateOf("PERMANENT") }
     var rateText by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CardSurface,
-        title = { Text("New Farm Worker", fontWeight = FontWeight.Bold, color = ForestPrimary) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    FarmCardFormDialog(
+        title = "New Farm Worker",
+        subtitle = "Add permanent or daily wage crew member",
+        titleColor = ForestPrimary,
+        onDismiss = onDismiss,
+        confirmText = "Add Worker",
+        confirmEnabled = name.isNotBlank(),
+        confirmColor = ForestPrimary,
+        onConfirm = {
+            if (name.isNotBlank()) {
+                onSave(name.trim(), phone.trim(), workerType, rateText.toDoubleOrNull() ?: 0.0)
+            }
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -549,26 +558,7 @@ fun AddWorkerDialog(
                     shape = RoundedCornerShape(12.dp)
                 )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (name.isNotBlank()) {
-                        onSave(name.trim(), phone.trim(), workerType, rateText.toDoubleOrNull() ?: 0.0)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text("Add Worker")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = MutedInk)
-            }
-        }
-    )
+    }
 }
 
 @Composable
@@ -582,12 +572,20 @@ fun EditWorkerDialog(
     var workerType by remember { mutableStateOf(if (worker.type == "REGULAR") "PERMANENT" else worker.type) }
     var rateText by remember { mutableStateOf(worker.rate.toInt().toString()) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CardSurface,
-        title = { Text("Edit Worker", fontWeight = FontWeight.Bold, color = ForestPrimary) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    FarmCardFormDialog(
+        title = "Edit Worker",
+        subtitle = "Update worker details & wage rate",
+        titleColor = ForestPrimary,
+        onDismiss = onDismiss,
+        confirmText = "Save Changes",
+        confirmEnabled = name.isNotBlank(),
+        confirmColor = ForestPrimary,
+        onConfirm = {
+            val rate = rateText.toDoubleOrNull() ?: worker.rate
+            onSave(worker.copy(name = name.trim(), phone = phone.trim(), type = workerType, rate = rate))
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -637,25 +635,7 @@ fun EditWorkerDialog(
                     shape = RoundedCornerShape(12.dp)
                 )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val rate = rateText.toDoubleOrNull() ?: worker.rate
-                    onSave(worker.copy(name = name.trim(), phone = phone.trim(), type = workerType, rate = rate))
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text("Save Changes")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = MutedInk)
-            }
-        }
-    )
+    }
 }
 
 fun parseAnyAppDate(raw: String): Date? {
@@ -1327,6 +1307,134 @@ fun CompactFarmPlotCard(
                                 maxLines = 1,
                                 softWrap = false
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Reusable elevated card-style modal form container for all FarmHisab popup forms.
+ * Gives every form generous width, rounded 24dp card styling, a clean header with close button,
+ * scrollable form body, and crisp bottom action bar.
+ */
+@Composable
+fun FarmCardFormDialog(
+    title: String,
+    subtitle: String? = null,
+    titleColor: Color = ForestPrimary,
+    onDismiss: () -> Unit,
+    confirmText: String,
+    confirmEnabled: Boolean = true,
+    confirmColor: Color = ForestPrimary,
+    onConfirm: () -> Unit,
+    secondaryActionText: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .heightIn(max = 720.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = CardSurface,
+            border = BorderStroke(1.dp, CardBorder),
+            shadowElevation = 8.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Card Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SubtleSurface.copy(alpha = 0.65f))
+                        .padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = titleColor
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedInk
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, CardBorder),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("✕", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = CardBorder, thickness = 0.8.dp)
+
+                // Scrollable Body
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = content
+                )
+
+                HorizontalDivider(color = CardBorder, thickness = 0.8.dp)
+
+                // Card Footer Actions
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, CardBorder),
+                            modifier = Modifier.weight(1f).height(46.dp)
+                        ) {
+                            Text("Cancel", color = MutedInk, fontWeight = FontWeight.SemiBold)
+                        }
+                        Button(
+                            onClick = onConfirm,
+                            enabled = confirmEnabled,
+                            colors = ButtonDefaults.buttonColors(containerColor = confirmColor),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.weight(1.6f).height(46.dp)
+                        ) {
+                            Text(confirmText, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                    if (!secondaryActionText.isNullOrBlank() && onSecondaryAction != null) {
+                        TextButton(
+                            onClick = onSecondaryAction,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(secondaryActionText, color = AbsentRed, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                     }
                 }

@@ -1,4 +1,14 @@
-# FarmHisab v4.4 Release Notes
+# FarmHisab v4.5 Release Notes
+
+## What's New in v4.5
+- **Daily Group Attendance / Gang Leader Entry Model (Labour → `Daily`)**:
+  - Restored classic individual worker sections (**`Attendance`**, **`Hisab`**, **`Crew`**) inside the **Labour** tab.
+  - Added the **`Daily`** tab for gang/group labour tracking (`GroupLabourEntry`, Room schema `version = 9` with non-destructive `MIGRATION_8_9`).
+  - Capture **Work Date**, required **Farm / Plot**, **Leader Name** (1-tap suggestion chips for previously used leaders or inline new name without pre-registering individual workers), **Headcount** stepper (`min 1`), **Activity Type** (7 core phases + `+ Custom`), **Total Daily Wage** (`>= 0`, shows `No cost` pill when `0`), and optional notes.
+  - Aggregate effortlessly across **`Daily Log`** (grouped by date, newest first), **`By Leader`** (days, headcount, total wage), and **`By Activity`** (entries, headcount, total wage), filtered by all 7 operational phases.
+  - **Farm-Linked Auto-Sync**: Saving, editing, or deleting a daily group labour entry automatically creates, updates, or deletes the synced entry in that farm's **7-phase Activity Log** and financial KPIs.
+- **Card-Style Popup Forms (`FarmCardFormDialog`)**: Unified all 8 main entry/edit dialogs (**`GroupLabourEntryDialog`**, **`AddWorkerDialog`**, **`EditWorkerDialog`**, **`FarmActivityDialog`**, **`AddFarmPlotDialog`**, **`FarmCropSeasonDialog`**, **`AddFarmIncomeDialog`**, **`AddFarmExpenseDialog`**) into elevated `24.dp` rounded white modal cards with tinted header bars, circular `✕` close buttons, scrollable bodies, and pill-shaped buttons.
+- **Farms Tab Bottom Inset Fix**: Eliminated duplicate bottom system-bar padding inside embedded `FarmsScreen` scaffolds so plot cards scroll flush down to the bottom tab bar.
 
 ## What's New in v4.4
 - **Forest Green & Cream UI/UX Redesign**: Unified warm palette (`#FAF7F2` cream background, `#FFFFFF` cards, `#235D3A` forest green primary/active/income, `#B84A22` terracotta expenses/alerts) across all 4 tabs (**Home, Khata, Farms, Labour**) and **Settings**, with global month selector pills, standardized `↑ +₹` / `↓ -₹` arrows, and dual-color Income vs. Expense ratio bars.

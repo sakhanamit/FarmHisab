@@ -782,22 +782,56 @@ fun AddFarmIncomeDialog(
     var newBuyerName by remember { mutableStateOf("") }
     var showMoreDetails by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CardSurface,
-        title = {
-            Text(
-                text = "+ ${strings.income}",
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                color = PresentGreen
+    com.farm.hisab.ui.components.FarmCardFormDialog(
+        title = "+ ${strings.income}",
+        subtitle = if (enforcedBookMode == "DAILY") strings.dailyBook else strings.farmBook,
+        titleColor = PresentGreen,
+        onDismiss = onDismiss,
+        confirmText = "Save",
+        confirmColor = PresentGreen,
+        onConfirm = {
+            val total = totalText.toDoubleOrNull() ?: 0.0
+            if (total <= 0.0) {
+                Toast.makeText(context, "Enter a valid amount", Toast.LENGTH_SHORT).show()
+                return@FarmCardFormDialog
+            }
+            if (enforcedBookMode == "FARM" && selectedFarmId == null) {
+                Toast.makeText(context, "Please select a farm plot", Toast.LENGTH_SHORT).show()
+                return@FarmCardFormDialog
+            }
+            val finalFarmId = if (enforcedBookMode == "DAILY") null else selectedFarmId
+            val finalCropId = if (enforcedBookMode == "DAILY") null else selectedCropId
+            val paid = if (!isCredit) total else (receivedNowText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, total)
+            val status = when {
+                !isCredit || paid >= total -> "PAID"
+                paid > 0.0 -> "PART_PAID"
+                else -> "PENDING"
+            }
+            val newAcct = if (selectedPartyId == null && newBuyerName.isNotBlank()) newBuyerName.trim() else null
+            onSave(
+                FarmTransaction(
+                    date = com.farm.hisab.ui.components.toIsoDateYyyyMmDd(entryDate.trim()),
+                    type = "INCOME",
+                    farmId = finalFarmId,
+                    cropSeasonId = finalCropId,
+                    partyId = selectedPartyId,
+                    category = category.trim().ifBlank { "Crop Sale" },
+                    quantity = qtyText.toDoubleOrNull(),
+                    rate = rateText.toDoubleOrNull(),
+                    totalAmount = total,
+                    paidAmount = paid,
+                    paymentStatus = status,
+                    dueDate = if (status != "PAID" && dueDate.isNotBlank()) com.farm.hisab.ui.components.toIsoDateYyyyMmDd(dueDate.trim()) else "",
+                    notes = notes.trim()
+                ),
+                newAcct
             )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+        }
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(listOf("Crop Sale", "By-Product", "Subsidy", "Other Revenue")) { chip ->
                         FilterChip(
@@ -1047,52 +1081,7 @@ fun AddFarmIncomeDialog(
                     OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val total = totalText.toDoubleOrNull() ?: 0.0
-                    if (total <= 0.0) {
-                        Toast.makeText(context, "Enter a valid amount", Toast.LENGTH_SHORT).show()
-                        return@Button
-                    }
-                    if (enforcedBookMode == "FARM" && selectedFarmId == null) {
-                        Toast.makeText(context, "Please select a farm plot", Toast.LENGTH_SHORT).show()
-                        return@Button
-                    }
-                    val finalFarmId = if (enforcedBookMode == "DAILY") null else selectedFarmId
-                    val finalCropId = if (enforcedBookMode == "DAILY") null else selectedCropId
-                    val paid = if (!isCredit) total else (receivedNowText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, total)
-                    val status = when {
-                        !isCredit || paid >= total -> "PAID"
-                        paid > 0.0 -> "PART_PAID"
-                        else -> "PENDING"
-                    }
-                    val newAcct = if (selectedPartyId == null && newBuyerName.isNotBlank()) newBuyerName.trim() else null
-                    onSave(
-                        FarmTransaction(
-                            date = com.farm.hisab.ui.components.toIsoDateYyyyMmDd(entryDate.trim()),
-                            type = "INCOME",
-                            farmId = finalFarmId,
-                            cropSeasonId = finalCropId,
-                            partyId = selectedPartyId,
-                            category = category.trim().ifBlank { "Crop Sale" },
-                            quantity = qtyText.toDoubleOrNull(),
-                            rate = rateText.toDoubleOrNull(),
-                            totalAmount = total,
-                            paidAmount = paid,
-                            paymentStatus = status,
-                            dueDate = if (status != "PAID" && dueDate.isNotBlank()) com.farm.hisab.ui.components.toIsoDateYyyyMmDd(dueDate.trim()) else "",
-                            notes = notes.trim()
-                        ),
-                        newAcct
-                    )
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = PresentGreen)
-            ) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancel) } }
-    )
+    }
 }
 
 @Composable
@@ -1154,22 +1143,56 @@ fun AddFarmExpenseDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CardSurface,
-        title = {
-            Text(
-                text = "+ ${strings.expense}",
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                color = AbsentRed
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+    com.farm.hisab.ui.components.FarmCardFormDialog(
+        title = "+ ${strings.expense}",
+        subtitle = if (enforcedBookMode == "DAILY") strings.dailyBook else strings.farmBook,
+        titleColor = AbsentRed,
+        onDismiss = onDismiss,
+        confirmText = "Save",
+        confirmColor = AbsentRed,
+        onConfirm = {
+            val total = totalText.toDoubleOrNull() ?: 0.0
+            val chosenWorker = workers.find { it.id == selectedWorkerId }
+            if (isFarmRelated && selectedFarmId == null && chosenWorker == null) {
+                Toast.makeText(context, "Please select a farm plot", Toast.LENGTH_SHORT).show()
+                return@FarmCardFormDialog
+            }
+            if (total > 0.0) {
+                val paid = when (paymentStatus) {
+                    "PAID" -> total
+                    "PART_PAID" -> (paidText.toDoubleOrNull() ?: 0.0).coerceAtMost(total)
+                    else -> 0.0
+                }
+                val accountToCreate = if (selectedPartyId == null && createSeparateAccount && newAccountName.isNotBlank()) {
+                    newAccountName.trim()
+                } else null
+                onSave(
+                    FarmTransaction(
+                        date = com.farm.hisab.ui.components.toIsoDateYyyyMmDd(entryDate.trim()),
+                        type = "EXPENSE",
+                        farmId = if (isFarmRelated) selectedFarmId else null,
+                        cropSeasonId = if (isFarmRelated) selectedCropId else null,
+                        partyId = selectedPartyId,
+                        category = category.trim().ifBlank { if (chosenWorker != null) strings.chipLabour else "General Overhead" },
+                        quantity = if (isFarmRelated) qtyText.toDoubleOrNull() else null,
+                        rate = if (isFarmRelated) rateText.toDoubleOrNull() else null,
+                        totalAmount = total,
+                        paidAmount = paid,
+                        paymentStatus = paymentStatus,
+                        dueDate = if (paymentStatus != "PAID" && dueDate.isNotBlank()) com.farm.hisab.ui.components.toIsoDateYyyyMmDd(dueDate.trim()) else "",
+                        notes = notes.trim(),
+                        attachmentPath = attachmentPath
+                    ),
+                    chosenWorker,
+                    accountToCreate
+                )
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
                 if (enforcedBookMode == "DAILY") {
                     // Daily Book streamlined flow: 1. Date -> 2. Amount -> 3. Description (Crew & Saved Category auto-popup)
                     com.farm.hisab.ui.components.MiniCalendarDateField(
@@ -1694,52 +1717,7 @@ fun AddFarmExpenseDialog(
                     OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val total = totalText.toDoubleOrNull() ?: 0.0
-                    val chosenWorker = workers.find { it.id == selectedWorkerId }
-                    if (isFarmRelated && selectedFarmId == null && chosenWorker == null) {
-                        Toast.makeText(context, "Please select a farm plot", Toast.LENGTH_SHORT).show()
-                        return@Button
-                    }
-                    if (total > 0.0) {
-                        val paid = when (paymentStatus) {
-                            "PAID" -> total
-                            "PART_PAID" -> (paidText.toDoubleOrNull() ?: 0.0).coerceAtMost(total)
-                            else -> 0.0
-                        }
-                        val accountToCreate = if (selectedPartyId == null && createSeparateAccount && newAccountName.isNotBlank()) {
-                            newAccountName.trim()
-                        } else null
-                        onSave(
-                            FarmTransaction(
-                                date = com.farm.hisab.ui.components.toIsoDateYyyyMmDd(entryDate.trim()),
-                                type = "EXPENSE",
-                                farmId = if (isFarmRelated) selectedFarmId else null,
-                                cropSeasonId = if (isFarmRelated) selectedCropId else null,
-                                partyId = selectedPartyId,
-                                category = category.trim().ifBlank { if (chosenWorker != null) strings.chipLabour else "General Overhead" },
-                                quantity = if (isFarmRelated) qtyText.toDoubleOrNull() else null,
-                                rate = if (isFarmRelated) rateText.toDoubleOrNull() else null,
-                                totalAmount = total,
-                                paidAmount = paid,
-                                paymentStatus = paymentStatus,
-                                dueDate = if (paymentStatus != "PAID" && dueDate.isNotBlank()) com.farm.hisab.ui.components.toIsoDateYyyyMmDd(dueDate.trim()) else "",
-                                notes = notes.trim(),
-                                attachmentPath = attachmentPath
-                            ),
-                            chosenWorker,
-                            accountToCreate
-                        )
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = AbsentRed)
-            ) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+    }
 }
 
 @Composable

@@ -155,6 +155,7 @@ fun FarmsScreen(
 
         Scaffold(
             containerColor = CanvasBg,
+            contentWindowInsets = if (embeddedInTab) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
             topBar = {
                 Row(
                     modifier = Modifier
@@ -1011,6 +1012,7 @@ fun FarmsListContent(
     // Main Farms List (Visual Farm Cards)
     Scaffold(
         containerColor = CanvasBg,
+        contentWindowInsets = if (embeddedInTab) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             if (!embeddedInTab) {
                 TopAppBar(
@@ -1258,21 +1260,35 @@ private fun AddFarmPlotDialog(
     var sharePercentText by remember { mutableStateOf((initialFarm?.sharePercent ?: 50).toString()) }
     var location by remember { mutableStateOf(initialFarm?.location ?: "") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CardSurface,
-        title = {
-            Text(
-                if (initialFarm == null) "Add Farm / Plot" else "Edit Farm / Plot",
-                fontWeight = FontWeight.Bold,
-                color = ForestPrimary
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+    com.farm.hisab.ui.components.FarmCardFormDialog(
+        title = if (initialFarm == null) "Add Farm / Plot" else "Edit Farm / Plot",
+        subtitle = "Enter plot name, land size & ownership details",
+        titleColor = ForestPrimary,
+        onDismiss = onDismiss,
+        confirmText = "Save Farm",
+        confirmEnabled = name.isNotBlank(),
+        confirmColor = ForestPrimary,
+        onConfirm = {
+            if (name.isNotBlank()) {
+                val areaText = if (areaNumber.isNotBlank()) "${areaNumber.trim()} $areaUnit" else ""
+                val pct = if (tenure == "Shared") (sharePercentText.toIntOrNull() ?: 50).coerceIn(1, 100) else 100
+                onSave(
+                    FarmPlot(
+                        id = initialFarm?.id ?: 0,
+                        name = name.trim(),
+                        area = areaText,
+                        location = location.trim(),
+                        tenure = tenure,
+                        sharePercent = pct
+                    )
+                )
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -1321,30 +1337,7 @@ private fun AddFarmPlotDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (name.isNotBlank()) {
-                        val areaText = if (areaNumber.isNotBlank()) "${areaNumber.trim()} $areaUnit" else ""
-                        val pct = if (tenure == "Shared") (sharePercentText.toIntOrNull() ?: 50).coerceIn(1, 100) else 100
-                        onSave(
-                            FarmPlot(
-                                id = initialFarm?.id ?: 0,
-                                name = name.trim(),
-                                area = areaText,
-                                location = location.trim(),
-                                tenure = tenure,
-                                sharePercent = pct
-                            )
-                        )
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary)
-            ) { Text("Save Farm") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+    }
 }
 
 @Composable
@@ -1364,17 +1357,35 @@ private fun FarmCropSeasonDialog(
         mutableStateOf(if ((initialCrop?.yieldQuintals ?: 0.0) > 0.0) initialCrop!!.yieldQuintals.toString() else "")
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CardSurface,
-        title = {
-            Text(if (initialCrop == null) "Add Crop to Farm" else "Edit Crop", fontWeight = FontWeight.Bold, color = ForestPrimary)
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+    com.farm.hisab.ui.components.FarmCardFormDialog(
+        title = if (initialCrop == null) "Add Crop to Farm" else "Edit Crop",
+        subtitle = "Select crop, sowing date & optional yield target",
+        titleColor = ForestPrimary,
+        onDismiss = onDismiss,
+        confirmText = "Save Crop",
+        confirmEnabled = cropName.isNotBlank(),
+        confirmColor = ForestPrimary,
+        onConfirm = {
+            if (cropName.isNotBlank()) {
+                onSave(
+                    CropSeason(
+                        id = initialCrop?.id ?: 0,
+                        cropName = cropName.trim(),
+                        seasonName = seasonName.trim().ifBlank { "2026" },
+                        farmId = farmId,
+                        sowingDate = sowingDate.trim(),
+                        harvestDate = harvestDate.trim(),
+                        isArchived = initialCrop?.isArchived ?: false,
+                        yieldQuintals = yieldText.toDoubleOrNull() ?: 0.0
+                    )
+                )
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(quickCrops) { c ->
                         FilterChip(selected = cropName == c, onClick = { cropName = c }, label = { Text(c) })
@@ -1413,30 +1424,7 @@ private fun FarmCropSeasonDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (cropName.isNotBlank()) {
-                        onSave(
-                            CropSeason(
-                                id = initialCrop?.id ?: 0,
-                                cropName = cropName.trim(),
-                                seasonName = seasonName.trim().ifBlank { "2026" },
-                                farmId = farmId,
-                                sowingDate = sowingDate.trim(),
-                                harvestDate = harvestDate.trim(),
-                                isArchived = initialCrop?.isArchived ?: false,
-                                yieldQuintals = yieldText.toDoubleOrNull() ?: 0.0
-                            )
-                        )
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary)
-            ) { Text("Save Crop") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+    }
 }
 
 private val CORE_OPERATIONAL_PHASES = listOf(
@@ -1556,29 +1544,88 @@ private fun FarmActivityDialog(
     val totalBatchAmount = queuedSum + (if (canAddCurrent) effectiveTotal else 0.0)
     val totalBatchCount = queuedItems.size + (if (canAddCurrent || (isHarvest && effectiveActivityName.isNotBlank())) 1 else 0)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CardSurface,
-        shape = RoundedCornerShape(22.dp),
-        title = {
-            Column {
-                Text(
-                    text = when {
-                        isEditing -> "Edit Activity"
-                        isHarvest -> "Harvest & Yield Income"
-                        else -> "Log Farm Activities"
-                    },
-                    fontWeight = FontWeight.Bold,
-                    color = if (isHarvest) PresentGreen else ForestPrimary
-                )
-                Text(farm.name, style = MaterialTheme.typography.labelSmall, color = MutedInk)
-            }
+    val saveLabel = when {
+        isEditing -> "Update Activity"
+        isHarvest && queuedItems.isEmpty() -> "Save Harvest"
+        totalBatchCount > 1 && totalBatchAmount > 0.0 -> "Save $totalBatchCount (${com.farm.hisab.ui.components.formatInr(totalBatchAmount)})"
+        totalBatchCount > 1 -> "Save $totalBatchCount Activities"
+        else -> "Save Activity"
+    }
+
+    com.farm.hisab.ui.components.FarmCardFormDialog(
+        title = when {
+            isEditing -> "Edit Activity"
+            isHarvest -> "Harvest & Yield Income"
+            else -> "Log Farm Activities"
         },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+        subtitle = com.farm.hisab.ui.components.normalizePlotName(farm.name),
+        titleColor = if (isHarvest) PresentGreen else ForestPrimary,
+        onDismiss = onDismiss,
+        confirmText = saveLabel,
+        confirmEnabled = totalBatchCount > 0,
+        confirmColor = if (isHarvest) PresentGreen else ForestPrimary,
+        onConfirm = {
+            val txList = mutableListOf<FarmTransaction>()
+            queuedItems.forEach { (itemName, itemAmt, itemNote) ->
+                txList.add(
+                    FarmTransaction(
+                        type = "EXPENSE",
+                        category = itemName,
+                        totalAmount = itemAmt,
+                        paidAmount = if (isPaid) itemAmt else 0.0,
+                        paymentStatus = if (isPaid || itemAmt <= 0.0) "PAID" else "PENDING",
+                        farmId = farm.id,
+                        cropSeasonId = selectedCropId,
+                        partyId = selectedPartyId,
+                        date = date,
+                        notes = itemNote
+                    )
+                )
+            }
+            if (isHarvest) {
+                txList.add(
+                    FarmTransaction(
+                        id = initialTransaction?.id ?: 0,
+                        type = "INCOME",
+                        category = effectiveActivityName.ifBlank { "Harvesting" },
+                        totalAmount = effectiveTotal.coerceAtLeast(0.0),
+                        paidAmount = if (isPaid) effectiveTotal.coerceAtLeast(0.0) else 0.0,
+                        paymentStatus = if (isPaid || effectiveTotal <= 0.0) "PAID" else "PENDING",
+                        farmId = farm.id,
+                        cropSeasonId = selectedCropId,
+                        partyId = selectedPartyId,
+                        quantity = if (yieldVal > 0.0) yieldVal else null,
+                        rate = if (rateVal > 0.0) rateVal else null,
+                        date = date,
+                        notes = notes.trim()
+                    )
+                )
+            } else if (canAddCurrent) {
+                txList.add(
+                    FarmTransaction(
+                        id = initialTransaction?.id ?: 0,
+                        type = "EXPENSE",
+                        category = effectiveActivityName,
+                        totalAmount = effectiveTotal.coerceAtLeast(0.0),
+                        paidAmount = if (isPaid) effectiveTotal.coerceAtLeast(0.0) else 0.0,
+                        paymentStatus = if (isPaid || effectiveTotal <= 0.0) "PAID" else "PENDING",
+                        farmId = farm.id,
+                        cropSeasonId = selectedCropId,
+                        partyId = selectedPartyId,
+                        date = date,
+                        notes = notes.trim()
+                    )
+                )
+            }
+            if (txList.isNotEmpty()) {
+                onSaveBatch(txList, if (isHarvest) yieldVal else 0.0)
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
                 Text("1. Crop", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MutedInk)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(activeCrops) { crop ->
@@ -1794,82 +1841,7 @@ private fun FarmActivityDialog(
                     )
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val txList = mutableListOf<FarmTransaction>()
-                    queuedItems.forEach { (itemName, itemAmt, itemNote) ->
-                        txList.add(
-                            FarmTransaction(
-                                type = "EXPENSE",
-                                category = itemName,
-                                totalAmount = itemAmt,
-                                paidAmount = if (isPaid) itemAmt else 0.0,
-                                paymentStatus = if (isPaid) "PAID" else "PENDING",
-                                farmId = farm.id,
-                                cropSeasonId = selectedCropId,
-                                partyId = selectedPartyId,
-                                date = date,
-                                notes = itemNote
-                            )
-                        )
-                    }
-                    if (isHarvest) {
-                        txList.add(
-                            FarmTransaction(
-                                id = initialTransaction?.id ?: 0,
-                                type = "INCOME",
-                                category = effectiveActivityName.ifBlank { "Harvesting" },
-                                totalAmount = effectiveTotal.coerceAtLeast(0.0),
-                                paidAmount = if (isPaid) effectiveTotal.coerceAtLeast(0.0) else 0.0,
-                                paymentStatus = if (isPaid || effectiveTotal <= 0.0) "PAID" else "PENDING",
-                                farmId = farm.id,
-                                cropSeasonId = selectedCropId,
-                                partyId = selectedPartyId,
-                                quantity = if (yieldVal > 0.0) yieldVal else null,
-                                rate = if (rateVal > 0.0) rateVal else null,
-                                date = date,
-                                notes = notes.trim()
-                            )
-                        )
-                    } else if (canAddCurrent) {
-                        txList.add(
-                            FarmTransaction(
-                                id = initialTransaction?.id ?: 0,
-                                type = "EXPENSE",
-                                category = effectiveActivityName,
-                                totalAmount = effectiveTotal.coerceAtLeast(0.0),
-                                paidAmount = if (isPaid) effectiveTotal.coerceAtLeast(0.0) else 0.0,
-                                paymentStatus = if (isPaid || effectiveTotal <= 0.0) "PAID" else "PENDING",
-                                farmId = farm.id,
-                                cropSeasonId = selectedCropId,
-                                partyId = selectedPartyId,
-                                date = date,
-                                notes = notes.trim()
-                            )
-                        )
-                    }
-                    if (txList.isNotEmpty()) {
-                        onSaveBatch(txList, if (isHarvest) yieldVal else 0.0)
-                    }
-                },
-                enabled = totalBatchCount > 0,
-                colors = ButtonDefaults.buttonColors(containerColor = if (isHarvest) PresentGreen else ForestPrimary),
-                shape = RoundedCornerShape(999.dp)
-            ) {
-                val label = when {
-                    isEditing -> "Update Activity"
-                    isHarvest && queuedItems.isEmpty() -> "Save Harvest"
-                    totalBatchCount > 1 && totalBatchAmount > 0.0 -> "Save $totalBatchCount (${com.farm.hisab.ui.components.formatInr(totalBatchAmount)})"
-                    totalBatchCount > 1 -> "Save $totalBatchCount Activities"
-                    else -> "Save Activity"
-                }
-                Text(label, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = MutedInk) } }
-    )
+    }
 }
 
 @Composable

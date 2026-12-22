@@ -78,6 +78,10 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
     val selectedFarmFilterId = MutableStateFlow<Int?>(null) // null = All Farms
     val currentTab = MutableStateFlow(0)
 
+    // --- Group Attendance / Gang Leader Entries (Dec 2026 spec) ---
+    val groupLabourEntries: StateFlow<List<GroupLabourEntry>> = dao.getAllGroupLabourEntries()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // --- Labour Flows ---
     val workers: StateFlow<List<Worker>> = dao.getAllActiveWorkers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -483,5 +487,43 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
     fun saveContractDelivery(delivery: ContractDelivery) = viewModelScope.launch(Dispatchers.IO) {
         if (delivery.quantity <= 0.0) return@launch
         dao.saveContractDelivery(delivery)
+    }
+
+    // --- Group Attendance / Gang Leader CRUD (farm-linked & synced to Farm Activity Log) ---
+    fun saveGroupLabourEntry(entry: GroupLabourEntry) = viewModelScope.launch(Dispatchers.IO) {
+        val leader = entry.groupLeaderName.trim()
+        val activity = entry.activityType.trim()
+        if (leader.isBlank() || activity.isBlank() || entry.headcount < 1 || entry.totalDailyWage < 0.0 || entry.farmId <= 0) {
+            return@launch
+        }
+        val cleanEntry = entry.copy(
+            groupLeaderName = leader,
+            activityType = activity,
+            notes = entry.notes.trim()
+        )
+        val noteSuffix = buildString {
+            append("${cleanEntry.headcount} ${if (cleanEntry.headcount == 1) "worker" else "workers"} • Leader: $leader")
+            if (cleanEntry.notes.isNotBlank()) append(" • ${cleanEntry.notes}")
+        }
+        val linkedTx = FarmTransaction(
+            id = cleanEntry.linkedTxId?.toInt() ?: 0,
+            date = cleanEntry.date,
+            type = "EXPENSE",
+            farmId = cleanEntry.farmId,
+            category = "$activity • Labour ($leader)",
+            totalAmount = cleanEntry.totalDailyWage,
+            paidAmount = cleanEntry.totalDailyWage,
+            paymentStatus = "PAID",
+            notes = noteSuffix
+        )
+        val txRowId = dao.saveTransaction(linkedTx)
+        dao.saveGroupLabourEntry(cleanEntry.copy(linkedTxId = txRowId))
+    }
+
+    fun deleteGroupLabourEntry(entry: GroupLabourEntry) = viewModelScope.launch(Dispatchers.IO) {
+        entry.linkedTxId?.let { txId ->
+            dao.deleteTransactionById(txId.toInt())
+        }
+        dao.deleteGroupLabourEntry(entry)
     }
 }

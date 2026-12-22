@@ -146,6 +146,27 @@ data class ContractDelivery(
     val notes: String = ""
 )
 
+// 11. Group Attendance / Gang Leader Labour Entries (Dec 2026 spec)
+@Entity(
+    tableName = "group_labour_entries",
+    indices = [
+        Index(value = ["date"]),
+        Index(value = ["farm_id"]),
+        Index(value = ["group_leader_name"])
+    ]
+)
+data class GroupLabourEntry(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @ColumnInfo(name = "date") val date: String,                    // ISO YYYY-MM-DD
+    @ColumnInfo(name = "group_leader_name") val groupLeaderName: String,
+    @ColumnInfo(name = "headcount") val headcount: Int,               // >= 1
+    @ColumnInfo(name = "activity_type") val activityType: String,     // 7 core phases or custom
+    @ColumnInfo(name = "total_daily_wage") val totalDailyWage: Double,// >= 0.0
+    @ColumnInfo(name = "farm_id") val farmId: Int,                    // Required farm_plots reference
+    @ColumnInfo(name = "notes") val notes: String = "",
+    @ColumnInfo(name = "linked_tx_id") val linkedTxId: Long? = null   // Synced farm_transactions row
+)
+
 @Dao
 interface FarmDao {
     // Workers & DailyLogs
@@ -263,6 +284,19 @@ interface FarmDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun saveContractDelivery(delivery: ContractDelivery): Long
+
+    // Group Attendance / Gang Leader Entries
+    @Query("SELECT * FROM group_labour_entries ORDER BY date DESC, id DESC")
+    fun getAllGroupLabourEntries(): Flow<List<GroupLabourEntry>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun saveGroupLabourEntry(entry: GroupLabourEntry): Long
+
+    @Delete
+    fun deleteGroupLabourEntry(entry: GroupLabourEntry)
+
+    @Query("DELETE FROM farm_transactions WHERE id = :id")
+    fun deleteTransactionById(id: Int)
 }
 
 @Database(
@@ -276,9 +310,10 @@ interface FarmDao {
         FarmTransaction::class,
         FarmActivity::class,
         Contract::class,
-        ContractDelivery::class
+        ContractDelivery::class,
+        GroupLabourEntry::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class FarmDatabase : RoomDatabase() {
@@ -370,6 +405,29 @@ abstract class FarmDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `group_labour_entries` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `date` TEXT NOT NULL,
+                        `group_leader_name` TEXT NOT NULL,
+                        `headcount` INTEGER NOT NULL,
+                        `activity_type` TEXT NOT NULL,
+                        `total_daily_wage` REAL NOT NULL,
+                        `farm_id` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `linked_tx_id` INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_group_labour_entries_date` ON `group_labour_entries` (`date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_group_labour_entries_farm_id` ON `group_labour_entries` (`farm_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_group_labour_entries_group_leader_name` ON `group_labour_entries` (`group_leader_name`)")
+            }
+        }
+
         fun getDatabase(context: Context): FarmDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -377,7 +435,7 @@ abstract class FarmDatabase : RoomDatabase() {
                     FarmDatabase::class.java,
                     "farm_hisab_db"
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     .build()
                 INSTANCE = instance
                 instance

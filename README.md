@@ -4,12 +4,12 @@
 
 **Complete offline-first Android ledger for farm income, expenses, crops, contracts, party khata, and labour payroll.**
 
-[![Release](https://img.shields.io/badge/Release-v4.4-235D3A?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.4)
+[![Release](https://img.shields.io/badge/Release-v4.5-235D3A?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.5)
 [![Platform](https://img.shields.io/badge/Android-API%2026%2B-0F766E?style=flat-square&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-2E7D4F?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Room](https://img.shields.io/badge/Database-Room%20SQLite-D99B26?style=flat-square)](https://developer.android.com/training/data-storage/room)
 
-[**Download v4.4 APK (5.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
+[**Download v4.5 APK (5.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
 
 </div>
 
@@ -18,6 +18,15 @@
 ## Your Data Stays With You
 
 **FarmHisab** works 100% offline with Room SQLite — no account or login required. Use it in your farm or village without internet. Internet is only needed when you choose Google Drive backup or check for app updates.
+
+---
+
+## What's New in v4.5
+
+- **Daily Group Attendance / Gang Leader Entry Model**: Restored the classic **Labour** hub tabs (`Attendance`, `Hisab`, `Crew`) and added a dedicated **`Daily`** tab for gang/group labour tracking — record work date, required **Farm / Plot**, **Leader Name** (pick from suggestions or type inline without pre-registering workers), **Headcount** (`-`/`+` stepper, min 1), **Activity Type** (7 core phases + `+ Custom`), **Total Daily Wage** (`>= 0`, `No cost` badge for family/exchange labour), and notes.
+- **Real-Time Farm Activity Sync (`MIGRATION_8_9`, Room v9)**: Every daily group labour entry automatically links and syncs into the selected farm's **7-phase Activity Log** and financial summary. View aggregations by **`Daily Log`**, **`By Leader`**, and **`By Activity`**, filtered by all 7 operational phases.
+- **Elevated Card-Style Popup Forms (`FarmCardFormDialog`)**: Redesigned all 8 core modal forms across **Labour, Farms, and Khata** into cohesive `94%`-width, `24.dp` rounded white cards with tinted header bars, circular `✕` close buttons, scrollable bodies, and pill-shaped action buttons.
+- **Farms Bottom Viewport Fix**: Removed duplicate `navigationBarsPadding()` inside embedded `FarmsScreen` scaffolds so farm cards scroll flush right down to the bottom navigation bar with zero dead space.
 
 ---
 
@@ -52,7 +61,7 @@
 
 ---
 
-## Key Features (v4.4)
+## Key Features (v4.5)
 
 <table>
   <tr>
