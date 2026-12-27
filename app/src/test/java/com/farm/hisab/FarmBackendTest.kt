@@ -190,4 +190,48 @@ class FarmBackendTest {
         )
         assertTrue(alerts.any { it.message.contains("Sugarcane") && it.message.contains("Railway Line 4") })
     }
+
+    @Test
+    fun isDailyWageWorker_classifiesDailyAndTemporaryOnly() {
+        assertTrue(isDailyWageWorker(Worker(id = 1, name = "A", type = "TEMPORARY", rate = 400.0)))
+        assertTrue(isDailyWageWorker(Worker(id = 2, name = "B", type = "DAILY", rate = 450.0)))
+        assertTrue(!isDailyWageWorker(Worker(id = 3, name = "C", type = "PERMANENT", rate = 11000.0)))
+        assertTrue(!isDailyWageWorker(Worker(id = 4, name = "D", type = "REGULAR", rate = 12000.0)))
+        assertTrue(!isDailyWageWorker(Worker(id = 5, name = "E", type = "DRIVER", rate = 14000.0)))
+    }
+
+    @Test
+    fun dailyWageSparseLogs_preserveFarmActivityAndComputeHalfFullDayPay() {
+        val dailyWorker = Worker(id = 10, name = "Ramesh", type = "DAILY", rate = 500.0)
+        val logs = listOf(
+            DailyLog(
+                date = "2026-12-03",
+                workerId = 10,
+                attendance = 1.0,
+                advancePaid = 200.0,
+                farmId = 1,
+                activityType = "Sowing",
+                linkedTxId = 101L
+            ),
+            DailyLog(
+                date = "2026-12-11",
+                workerId = 10,
+                attendance = 0.5,
+                advancePaid = 0.0,
+                farmId = 2,
+                activityType = "Weeding"
+            )
+        )
+
+        val report = ReportExporter.buildReportData(dailyWorker, listOf("2026-12"), WorkerReportType.DETAILED, logs)
+        assertEquals(1.5, report.totalDaysWorked, 0.001)
+        assertEquals(750.0, report.grossSalary, 0.001)
+        assertEquals(200.0, report.totalPayments, 0.001)
+        assertEquals(550.0, report.netPayable, 0.001)
+        assertEquals(1, report.presentCount)
+        assertEquals(1, report.halfDayCount)
+        assertEquals(0, report.absentCount)
+        assertEquals(1, report.paymentLogs.first().farmId)
+        assertEquals("Sowing", report.paymentLogs.first().activityType)
+    }
 }

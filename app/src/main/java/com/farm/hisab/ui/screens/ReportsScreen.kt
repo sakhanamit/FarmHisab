@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.*
@@ -24,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.farm.hisab.*
@@ -693,26 +695,57 @@ private fun FarmFinancialReportsContent(
 @Composable
 private fun LabourReportsContent(viewModel: FarmViewModel) {
     val workers by viewModel.workers.collectAsState()
+    val groupEntries by viewModel.groupLabourEntries.collectAsState()
+    val farms by viewModel.farms.collectAsState()
     val reportMonths by viewModel.reportMonths.collectAsState()
     val reportLogs by viewModel.reportLogs.collectAsState()
     val context = LocalContext.current
 
-    var selectedWorkerId by remember(workers) {
-        mutableStateOf(workers.firstOrNull()?.id)
+    // 0 = Permanent, 1 = Daily Wages, 2 = Farm Labour (Group / Gang Leaders)
+    var labourCategory by remember { mutableIntStateOf(0) }
+    var selectedLeaderFilter by remember { mutableStateOf<String?>(null) } // null = All Leaders
+
+    val visibleWorkers = remember(workers, labourCategory) {
+        when (labourCategory) {
+            0 -> workers.filter { !isDailyWageWorker(it) }
+            1 -> workers.filter { isDailyWageWorker(it) }
+            else -> emptyList()
+        }
+    }
+
+    var selectedWorkerId by remember(visibleWorkers) {
+        mutableStateOf(visibleWorkers.firstOrNull()?.id)
     }
     var reportType by remember { mutableStateOf(WorkerReportType.BRIEF) }
 
-    val selectedWorker = remember(workers, selectedWorkerId) {
-        workers.find { it.id == selectedWorkerId } ?: workers.firstOrNull()
+    val selectedWorker = remember(visibleWorkers, selectedWorkerId) {
+        visibleWorkers.find { it.id == selectedWorkerId } ?: visibleWorkers.firstOrNull()
     }
 
     val reportData = remember(selectedWorker, reportMonths, reportType, reportLogs) {
-        if (selectedWorker != null && reportMonths.isNotEmpty()) {
+        if (labourCategory != 2 && selectedWorker != null && reportMonths.isNotEmpty()) {
             ReportExporter.buildReportData(
                 worker = selectedWorker,
                 selectedMonths = reportMonths,
                 reportType = reportType,
                 allReportLogs = reportLogs
+            )
+        } else null
+    }
+
+    val leaderOptions = remember(groupEntries) {
+        groupEntries.map { it.groupLeaderName.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+    }
+
+    val groupReportData = remember(labourCategory, selectedLeaderFilter, reportMonths, groupEntries, farms) {
+        if (labourCategory == 2 && reportMonths.isNotEmpty()) {
+            ReportExporter.buildGroupLabourReportData(
+                leaderFilter = selectedLeaderFilter,
+                selectedMonths = reportMonths,
+                allEntries = groupEntries,
+                farms = farms
             )
         } else null
     }
@@ -724,22 +757,216 @@ private fun LabourReportsContent(viewModel: FarmViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp)
     ) {
+        // Labour Type Selector: Permanent | Daily Wages | Farm Labour
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(SubtleSurface)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                listOf("Permanent", "Daily Wages", "Farm Labour").forEachIndexed { idx, label ->
+                    val active = labourCategory == idx
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { labourCategory = idx },
+                        color = if (active) CardSurface else Color.Transparent,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) ForestPrimary else MutedInk
+                        )
+                    }
+                }
+            }
+        }
+
+        if (labourCategory == 2) {
+            // --- Farm Labour (Group / Gang Leader) Report ---
+            item {
+                LedgerCard {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "1. Select Group Leader",
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            color = SlateInk
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                val isAll = selectedLeaderFilter == null
+                                FilterChip(
+                                    selected = isAll,
+                                    onClick = { selectedLeaderFilter = null },
+                                    label = { Text("All Leaders") }
+                                )
+                            }
+                            items(leaderOptions) { leader ->
+                                val active = selectedLeaderFilter.equals(leader, ignoreCase = true)
+                                FilterChip(
+                                    selected = active,
+                                    onClick = { selectedLeaderFilter = leader },
+                                    label = { Text(leader) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                MultiMonthSelectorCard(
+                    selectedMonths = reportMonths,
+                    currentMonthString = viewModel.currentMonthString,
+                    onToggleMonth = { viewModel.toggleReportMonth(it) },
+                    onSetMonths = { viewModel.setReportMonths(it) }
+                )
+            }
+
+            if (groupReportData == null || groupReportData.entries.isEmpty()) {
+                item {
+                    LedgerCard {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.Groups, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(36.dp))
+                            Text("No farm labour entries in selected months", style = MaterialTheme.typography.titleMedium, color = SlateInk)
+                        }
+                    }
+                }
+            } else {
+                item {
+                    LedgerCard {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = groupReportData.leaderFilter ?: "All Group Leaders",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = SlateInk
+                            )
+                            Text(
+                                text = groupReportData.selectedMonths.joinToString(", ") { formatYearMonthLabel(it) },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ForestAccent
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SubtleSurface).padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("Total Wages", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                                    Text(formatInr(groupReportData.totalWages), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = ForestPrimary)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Workers", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                                    Text("${groupReportData.totalHeadcount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SlateInk)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("Entries", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                                    Text("${groupReportData.entries.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SlateInk)
+                                }
+                            }
+                            if (groupReportData.byActivity.isNotEmpty()) {
+                                HorizontalDivider(color = CardBorder)
+                                groupReportData.byActivity.forEach { (act, hc, wage) ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("$act ($hc workers)", style = MaterialTheme.typography.bodySmall, color = SlateInk)
+                                        Text(formatInr(wage), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = ForestPrimary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { ReportExporter.shareGroupLabourPdf(context, groupReportData) },
+                                colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Share PDF", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { ReportExporter.shareGroupLabourCsv(context, groupReportData) },
+                                border = BorderStroke(1.dp, ForestPrimary),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Icon(Icons.Default.TableChart, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Share Excel", color = ForestPrimary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = { ReportExporter.downloadGroupLabourPdf(context, groupReportData) },
+                                border = BorderStroke(1.dp, ForestPrimary),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(44.dp)
+                            ) {
+                                Icon(Icons.Default.Download, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Download PDF", color = ForestPrimary, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { ReportExporter.downloadGroupLabourCsv(context, groupReportData) },
+                                border = BorderStroke(1.dp, ForestPrimary),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(44.dp)
+                            ) {
+                                Icon(Icons.Default.Download, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Download CSV", color = ForestPrimary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
         item {
             LedgerCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "1. Select Worker",
+                        text = if (labourCategory == 0) "1. Select Permanent Worker" else "1. Select Daily Wage Worker",
                         fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.Bold,
                         fontSize = 17.sp,
                         color = SlateInk
                     )
 
-                    if (workers.isEmpty()) {
-                        Text("No active workers found. Add a worker in Labour -> Crew.", color = MutedInk)
+                    if (visibleWorkers.isEmpty()) {
+                        Text(
+                            text = if (labourCategory == 0) "No permanent workers found. Add one in Labour -> Crew."
+                            else "No daily wage workers found. Add one in Labour -> Crew.",
+                            color = MutedInk
+                        )
                     } else {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(workers, key = { it.id }) { worker ->
+                            items(visibleWorkers, key = { it.id }) { worker ->
                                 val isSelected = selectedWorker?.id == worker.id
                                 Surface(
                                     modifier = Modifier
@@ -928,6 +1155,7 @@ private fun LabourReportsContent(viewModel: FarmViewModel) {
                     }
                 }
             }
+        }
         }
     }
 }

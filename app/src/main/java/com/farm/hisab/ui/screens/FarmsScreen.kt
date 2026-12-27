@@ -64,6 +64,9 @@ fun FarmsScreen(
     val categories by viewModel.categories.collectAsState()
     val parties by viewModel.parties.collectAsState()
     val todayDate by viewModel.selectedDate.collectAsState()
+    val allDailyLogs by viewModel.allDailyLogs.collectAsState()
+    val allWorkers by viewModel.allWorkers.collectAsState()
+    val groupLabourEntries by viewModel.groupLabourEntries.collectAsState()
 
     var selectedFarmId by remember(initialFarmId, resetNonce) { mutableStateOf(initialFarmId) }
     LaunchedEffect(selectedFarmId) {
@@ -90,6 +93,9 @@ fun FarmsScreen(
     var editingActivityTx by remember { mutableStateOf<FarmTransaction?>(null) }
     var activityFilter by remember { mutableStateOf("ALL") } // ALL, TASKS, EXPENSES
     var selectedActivityTx by remember { mutableStateOf<FarmTransaction?>(null) }
+    var selectedLabourLog by remember { mutableStateOf<DailyLog?>(null) }
+    var editingDailyLog by remember { mutableStateOf<DailyLog?>(null) }
+    var deletingDailyLog by remember { mutableStateOf<DailyLog?>(null) }
     var validationBanner by remember { mutableStateOf<String?>(null) }
     var deletingTx by remember { mutableStateOf<FarmTransaction?>(null) }
 
@@ -110,6 +116,13 @@ fun FarmsScreen(
         val farmTxs = remember(transactions, selectedFarm.id) {
             transactions.filter { it.farmId == selectedFarm.id }
         }
+        val workerById = remember(allWorkers) { allWorkers.associateBy { it.id } }
+        val farmUnlinkedDailyLogs = remember(allDailyLogs, selectedFarm.id, farmTxs) {
+            val linkedIds = farmTxs.map { it.id.toLong() }.toSet()
+            allDailyLogs.filter { log ->
+                log.farmId == selectedFarm.id && (log.linkedTxId == null || log.linkedTxId !in linkedIds)
+            }
+        }
         val farmActiveCrops = remember(activeCrops, selectedFarm.id) {
             activeCrops.filter { it.farmId == selectedFarm.id }
         }
@@ -123,33 +136,20 @@ fun FarmsScreen(
         val netProfit = netIncome - netExpense
         val sortedFarmTxs = remember(farmTxs, activityFilter) {
             val base = when (activityFilter) {
-                "LAND_PREP" -> farmTxs.filter {
-                    val c = it.category.lowercase()
-                    c.contains("land") || c.contains("plough") || c.contains("rotav") || c.contains("level") || c.contains("tract")
-                }
-                "SOWING" -> farmTxs.filter {
-                    val c = it.category.lowercase()
-                    c.contains("sow") || c.contains("seed")
-                }
-                "IRRIGATION" -> farmTxs.filter {
-                    val c = it.category.lowercase()
-                    c.contains("irrig") || c.contains("water")
-                }
-                "FERTILIZER" -> farmTxs.filter { it.category.contains("fert", ignoreCase = true) }
-                "SPRAYING" -> farmTxs.filter {
-                    val c = it.category.lowercase()
-                    c.contains("spray") || c.contains("pest")
-                }
-                "WEEDING" -> farmTxs.filter { it.category.contains("weed", ignoreCase = true) }
-                "HARVESTING" -> farmTxs.filter {
-                    it.type == "INCOME" || it.category.contains("harvest", ignoreCase = true)
-                }
-                else -> farmTxs
+                "ALL" -> farmTxs
+                else -> farmTxs.filter { matchesPhaseFilter(it.category, it.type == "INCOME", activityFilter) }
             }
             base.sortedWith(
                 compareByDescending<FarmTransaction> { com.farm.hisab.ui.components.toIsoDateYyyyMmDd(it.date) }
                     .thenByDescending { it.id }
             )
+        }
+        val filteredFarmDailyLogs = remember(farmUnlinkedDailyLogs, activityFilter) {
+            val base = when (activityFilter) {
+                "ALL" -> farmUnlinkedDailyLogs
+                else -> farmUnlinkedDailyLogs.filter { matchesPhaseFilter(it.activityType, false, activityFilter) }
+            }
+            base.sortedByDescending { com.farm.hisab.ui.components.toIsoDateYyyyMmDd(it.date) }
         }
         val primaryCrop = farmActiveCrops.firstOrNull()
 
@@ -196,8 +196,13 @@ fun FarmsScreen(
                         fontWeight = FontWeight.Bold,
                         color = SlateInk
                     )
-                    IconButton(onClick = { editingFarm = selectedFarm }) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit Farm", tint = ForestPrimary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { editingFarm = selectedFarm }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit Farm", tint = ForestPrimary)
+                        }
+                        IconButton(onClick = { deletingFarm = selectedFarm }) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete Farm", tint = AbsentRed)
+                        }
                     }
                 }
             }
@@ -368,7 +373,7 @@ fun FarmsScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text(
-                                            text = "${farmTxs.size}",
+                                            text = "${farmTxs.size + farmUnlinkedDailyLogs.size}",
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = ForestPrimary,
@@ -398,13 +403,10 @@ fun FarmsScreen(
                         item {
                             Button(
                                 onClick = {
-                                    if (farmActiveCrops.isEmpty()) {
-                                        validationBanner = "Add a crop first before logging farm activities."
-                                    } else {
-                                        validationBanner = null
-                                        initialActivityName = "Sowing"
-                                        showExpenseDialog = true
-                                    }
+                                    validationBanner = null
+                                    editingActivityTx = null
+                                    initialActivityName = if (farmActiveCrops.isEmpty()) "Land Preparation" else "Sowing"
+                                    showExpenseDialog = true
                                 },
                                 shape = RoundedCornerShape(999.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary, contentColor = Color.White),
@@ -533,7 +535,7 @@ fun FarmsScreen(
                     )
                 }
 
-                if (sortedFarmTxs.isEmpty()) {
+                if (sortedFarmTxs.isEmpty() && filteredFarmDailyLogs.isEmpty()) {
                     item {
                         LedgerCard {
                             Text(
@@ -544,16 +546,25 @@ fun FarmsScreen(
                         }
                     }
                 } else {
-                    val phaseGroups = sortedFarmTxs
-                        .groupBy { resolveOperationalPhase(it) }
-                        .entries
-                        .sortedByDescending { (_, txs) ->
-                            txs.maxOfOrNull { com.farm.hisab.ui.components.toIsoDateYyyyMmDd(it.date) }.orEmpty()
+                    val txByPhase = sortedFarmTxs.groupBy { resolveOperationalPhase(it) }
+                    val logsByPhase = filteredFarmDailyLogs.groupBy { resolvePhaseForCategory(it.activityType, false) }
+                    val allPhaseKeys = (txByPhase.keys + logsByPhase.keys).distinct()
+                    val phaseGroups = allPhaseKeys
+                        .map { phase ->
+                            Triple(phase, txByPhase[phase].orEmpty(), logsByPhase[phase].orEmpty())
+                        }
+                        .sortedByDescending { (_, txs, logs) ->
+                            val maxTx = txs.maxOfOrNull { com.farm.hisab.ui.components.toIsoDateYyyyMmDd(it.date) }.orEmpty()
+                            val maxLog = logs.maxOfOrNull { com.farm.hisab.ui.components.toIsoDateYyyyMmDd(it.date) }.orEmpty()
+                            maxOf(maxTx, maxLog)
                         }
 
-                    itemsIndexed(phaseGroups, key = { _, e -> e.key }) { idx, (phaseName, phaseTxs) ->
+                    itemsIndexed(phaseGroups, key = { _, e -> e.first }) { idx, (phaseName, phaseTxs, phaseLogs) ->
                         val isLast = idx == phaseGroups.lastIndex
-                        val latestDateRaw = phaseTxs.maxByOrNull { com.farm.hisab.ui.components.toIsoDateYyyyMmDd(it.date) }?.date.orEmpty()
+                        val maxTxDate = phaseTxs.maxByOrNull { com.farm.hisab.ui.components.toIsoDateYyyyMmDd(it.date) }?.date.orEmpty()
+                        val maxLogDate = phaseLogs.maxByOrNull { com.farm.hisab.ui.components.toIsoDateYyyyMmDd(it.date) }?.date.orEmpty()
+                        val latestDateRaw = if (com.farm.hisab.ui.components.toIsoDateYyyyMmDd(maxLogDate) > com.farm.hisab.ui.components.toIsoDateYyyyMmDd(maxTxDate)) maxLogDate else maxTxDate
+                        val itemCount = phaseTxs.size + phaseLogs.size
                         val shortDateLabel = remember(latestDateRaw) {
                             val parsed = com.farm.hisab.ui.components.parseAnyAppDate(latestDateRaw)
                             if (parsed != null) java.text.SimpleDateFormat("MMM dd", Locale.US).format(parsed)
@@ -633,7 +644,7 @@ fun FarmsScreen(
                                                     maxLines = 2
                                                 )
                                                 Text(
-                                                    text = "${phaseTxs.size} ${if (phaseTxs.size == 1) "item" else "items"}",
+                                                    text = "$itemCount ${if (itemCount == 1) "item" else "items"}",
                                                     fontSize = 11.sp,
                                                     color = MutedInk
                                                 )
@@ -653,7 +664,7 @@ fun FarmsScreen(
                                                 )
                                             } else {
                                                 com.farm.hisab.ui.components.StatusPillTag(
-                                                    text = "No cost",
+                                                    text = if (phaseLogs.isNotEmpty()) "Labour Log" else "No cost",
                                                     bgColor = SubtleSurface,
                                                     textColor = MutedInk
                                                 )
@@ -667,14 +678,10 @@ fun FarmsScreen(
                                                     .clip(RoundedCornerShape(999.dp))
                                                     .background(ForestTint)
                                                     .clickable {
-                                                        if (farmActiveCrops.isEmpty()) {
-                                                            validationBanner = "Add a crop first before logging farm activities."
-                                                        } else {
-                                                            validationBanner = null
-                                                            editingActivityTx = null
-                                                            initialActivityName = phaseName
-                                                            showExpenseDialog = true
-                                                        }
+                                                        validationBanner = null
+                                                        editingActivityTx = null
+                                                        initialActivityName = phaseName
+                                                        showExpenseDialog = true
                                                     }
                                                     .padding(horizontal = 8.dp, vertical = 2.dp)
                                             )
@@ -760,6 +767,86 @@ fun FarmsScreen(
                                             }
                                         }
                                     }
+
+                                    // Daily wage worker logs tagged to this farm (when not already shown via linked transaction)
+                                    phaseLogs.forEach { log ->
+                                        val worker = workerById[log.workerId]
+                                        val workerName = worker?.name ?: "Worker #${log.workerId}"
+                                        val dayLabel = when {
+                                            log.attendance >= 0.75 -> "Full Day"
+                                            log.attendance > 0.0 -> "Half Day"
+                                            else -> "Absent"
+                                        }
+                                        val estWage = if (worker != null && com.farm.hisab.isDailyWageWorker(worker)) {
+                                            worker.rate * log.attendance
+                                        } else {
+                                            0.0
+                                        }
+                                        val itemTitle = if (log.activityType.isNotBlank()) {
+                                            "${log.activityType} • $workerName"
+                                        } else {
+                                            "Daily Labour • $workerName"
+                                        }
+                                        val metaLine = buildList {
+                                            add(com.farm.hisab.ui.components.formatDateDdMmYyyy(log.date))
+                                            add(dayLabel)
+                                            add("Daily Labour")
+                                            if (log.notes.isNotBlank()) add(log.notes)
+                                        }.joinToString(" • ")
+
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { selectedLabourLog = log }
+                                                .background(ForestTint.copy(alpha = 0.45f))
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                Text(
+                                                    text = itemTitle,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = SlateInk,
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = metaLine,
+                                                    fontSize = 11.sp,
+                                                    color = MutedInk,
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Column(horizontalAlignment = Alignment.End) {
+                                                if (estWage > 0.0) {
+                                                    Text(
+                                                        text = com.farm.hisab.ui.components.formatInr(estWage),
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = SlateInk,
+                                                        maxLines = 1
+                                                    )
+                                                    Text(
+                                                        text = "Wage",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = ForestPrimary
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = dayLabel,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = ForestPrimary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -833,9 +920,16 @@ fun FarmsScreen(
                         }
                         OutlinedButton(
                             onClick = {
-                                editingActivityTx = tx
-                                selectedActivityTx = null
-                                showExpenseDialog = true
+                                val linkedDailyLog = allDailyLogs.find { it.linkedTxId == tx.id.toLong() }
+                                val linkedWorker = linkedDailyLog?.let { workerById[it.workerId] }
+                                if (linkedDailyLog != null && linkedWorker != null) {
+                                    editingDailyLog = linkedDailyLog
+                                    selectedActivityTx = null
+                                } else {
+                                    editingActivityTx = tx
+                                    selectedActivityTx = null
+                                    showExpenseDialog = true
+                                }
                             },
                             shape = RoundedCornerShape(999.dp),
                             border = BorderStroke(1.dp, ForestPrimary),
@@ -922,6 +1016,160 @@ fun FarmsScreen(
             )
         }
 
+        selectedLabourLog?.let { log ->
+            val worker = workerById[log.workerId]
+            val workerName = worker?.name ?: "Worker #${log.workerId}"
+            val dayLabel = when {
+                log.attendance >= 0.75 -> "Full Day"
+                log.attendance > 0.0 -> "Half Day"
+                else -> "Absent"
+            }
+            val estWage = if (worker != null && com.farm.hisab.isDailyWageWorker(worker)) {
+                worker.rate * log.attendance
+            } else {
+                0.0
+            }
+            AlertDialog(
+                onDismissRequest = { selectedLabourLog = null },
+                containerColor = CardSurface,
+                shape = RoundedCornerShape(22.dp),
+                title = {
+                    Text(
+                        text = if (log.activityType.isNotBlank()) "${log.activityType} • $workerName" else "Daily Labour • $workerName",
+                        fontWeight = FontWeight.Bold,
+                        color = SlateInk
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Date: ${com.farm.hisab.ui.components.formatDateDdMmYyyy(log.date)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedInk
+                        )
+                        Text(
+                            text = "Attendance: $dayLabel",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = SlateInk
+                        )
+                        if (estWage > 0.0) {
+                            Text(
+                                text = "Daily Wage: ${com.farm.hisab.ui.components.formatInr(estWage)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = ForestPrimary
+                            )
+                        }
+                        if (log.advancePaid > 0.0) {
+                            Text(
+                                text = "Advance Paid: ${com.farm.hisab.ui.components.formatInr(log.advancePaid)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedInk
+                            )
+                        }
+                        if (log.notes.isNotBlank()) {
+                            Text(
+                                text = "Notes: ${log.notes}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SlateInk
+                            )
+                        }
+                        if (worker != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    editingDailyLog = log
+                                    selectedLabourLog = null
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, ForestPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Edit Activity", color = ForestPrimary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { selectedLabourLog = null }) {
+                        Text("Close", fontWeight = FontWeight.Bold, color = ForestPrimary)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            deletingDailyLog = log
+                            selectedLabourLog = null
+                        }
+                    ) {
+                        Text("Delete", fontWeight = FontWeight.Bold, color = AbsentRed)
+                    }
+                }
+            )
+        }
+
+        editingDailyLog?.let { log ->
+            val worker = workerById[log.workerId]
+            if (worker != null) {
+                LogDailyWorkDialog(
+                    worker = worker,
+                    initialLog = log,
+                    defaultDate = log.date,
+                    farms = farms,
+                    onDismiss = { editingDailyLog = null },
+                    onSave = { newDate, attendance, advancePaid, farmId, activityType, notes ->
+                        viewModel.saveDailyWageLog(
+                            oldDate = log.date,
+                            date = newDate,
+                            worker = worker,
+                            attendance = attendance,
+                            advancePaid = advancePaid,
+                            farmId = farmId,
+                            activityType = activityType,
+                            notes = notes,
+                            existingLinkedTxId = log.linkedTxId
+                        )
+                        editingDailyLog = null
+                    },
+                    onDelete = {
+                        editingDailyLog = null
+                        deletingDailyLog = log
+                    }
+                )
+            }
+        }
+
+        deletingDailyLog?.let { log ->
+            val workerName = workerById[log.workerId]?.name ?: "Worker #${log.workerId}"
+            AlertDialog(
+                onDismissRequest = { deletingDailyLog = null },
+                containerColor = CardSurface,
+                shape = RoundedCornerShape(22.dp),
+                title = { Text("Delete Labour Activity?", fontWeight = FontWeight.Bold, color = AbsentRed) },
+                text = {
+                    Text(
+                        "Delete ${log.activityType.ifBlank { "Daily Labour" }} for $workerName (${com.farm.hisab.ui.components.formatDateDdMmYyyy(log.date)})?\n\nWarning: This will also delete the activity from the Permanent Labour (Daily) section.",
+                        color = SlateInk
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            viewModel.deleteDailyLog(log)
+                            deletingDailyLog = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AbsentRed, contentColor = Color.White),
+                        shape = RoundedCornerShape(999.dp)
+                    ) { Text("Delete") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deletingDailyLog = null }) { Text("Cancel") }
+                }
+            )
+        }
+
         if (deletingCrop != null) {
             AlertDialog(
                 onDismissRequest = { deletingCrop = null },
@@ -942,18 +1190,32 @@ fun FarmsScreen(
         }
 
         if (deletingTx != null) {
+            val targetTx = deletingTx!!
+            val linkedDailyLog = allDailyLogs.find { it.linkedTxId == targetTx.id.toLong() }
+            val linkedGroupEntry = groupLabourEntries.find { it.linkedTxId == targetTx.id.toLong() }
+            val warningSuffix = when {
+                linkedDailyLog != null -> "\n\nWarning: This will also delete the activity from the Permanent Labour (Daily) section."
+                linkedGroupEntry != null -> "\n\nWarning: This will also delete the activity from the Farm Labour (Group Wages) section."
+                else -> ""
+            }
             AlertDialog(
                 onDismissRequest = { deletingTx = null },
                 containerColor = CardSurface,
+                shape = RoundedCornerShape(22.dp),
                 title = { Text("Delete Entry?", fontWeight = FontWeight.Bold, color = AbsentRed) },
-                text = { Text("Delete ${deletingTx!!.category} (₹${deletingTx!!.totalAmount.toInt()}) permanently?") },
+                text = { Text("Delete ${targetTx.category} (₹${targetTx.totalAmount.toInt()}) permanently?$warningSuffix", color = SlateInk) },
                 confirmButton = {
                     Button(
                         onClick = {
-                            viewModel.deleteTransaction(deletingTx!!)
+                            when {
+                                linkedDailyLog != null -> viewModel.deleteDailyLog(linkedDailyLog)
+                                linkedGroupEntry != null -> viewModel.deleteGroupLabourEntry(linkedGroupEntry)
+                                else -> viewModel.deleteTransaction(targetTx)
+                            }
                             deletingTx = null
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = AbsentRed)
+                        colors = ButtonDefaults.buttonColors(containerColor = AbsentRed, contentColor = Color.White),
+                        shape = RoundedCornerShape(999.dp)
                     ) { Text("Delete") }
                 },
                 dismissButton = { TextButton(onClick = { deletingTx = null }) { Text("Cancel") } }
@@ -967,6 +1229,37 @@ fun FarmsScreen(
                 onSave = { updated ->
                     viewModel.saveFarm(updated)
                     editingFarm = null
+                }
+            )
+        }
+
+        if (deletingFarm != null) {
+            AlertDialog(
+                onDismissRequest = { deletingFarm = null },
+                containerColor = CardSurface,
+                shape = RoundedCornerShape(22.dp),
+                title = { Text("Delete Farm?", fontWeight = FontWeight.Bold, color = AbsentRed) },
+                text = {
+                    Text(
+                        "Delete '${deletingFarm!!.name}'? Linked transactions and logs will remain safely in your history.",
+                        color = SlateInk
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val target = deletingFarm!!
+                            deletingFarm = null
+                            selectedFarmId = null
+                            validationBanner = null
+                            viewModel.deleteFarm(target)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AbsentRed, contentColor = Color.White),
+                        shape = RoundedCornerShape(999.dp)
+                    ) { Text("Delete") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deletingFarm = null }) { Text("Cancel") }
                 }
             )
         }
@@ -1437,19 +1730,36 @@ private val CORE_OPERATIONAL_PHASES = listOf(
     "Harvesting"
 )
 
-private fun resolveOperationalPhase(tx: FarmTransaction): String {
-    val c = tx.category.lowercase()
+private fun resolvePhaseForCategory(category: String, isIncome: Boolean = false): String {
+    val c = category.lowercase()
     return when {
-        tx.type == "INCOME" || c.contains("harvest") || c.contains("mandi") || c.contains("sale") -> "Harvesting"
+        isIncome || c.contains("harvest") || c.contains("mandi") || c.contains("sale") -> "Harvesting"
         c.contains("land") || c.contains("plough") || c.contains("rotav") || c.contains("level") || c.contains("tract") -> "Land Preparation"
         c.contains("sow") || c.contains("seed") -> "Sowing"
         c.contains("irrig") || c.contains("water") || c.contains("tube well") || c.contains("tubewell") -> "Irrigation"
         c.contains("fert") || c.contains("urea") || c.contains("dap") -> "Fertilizer"
         c.contains("spray") || c.contains("pest") || c.contains("fung") || c.contains("insect") -> "Spraying"
         c.contains("weed") -> "Weeding"
-        else -> "Land Preparation"
+        else -> "General Work"
     }
 }
+
+private fun matchesPhaseFilter(category: String, isIncome: Boolean, filter: String): Boolean {
+    val c = category.lowercase()
+    return when (filter) {
+        "LAND_PREP" -> c.contains("land") || c.contains("plough") || c.contains("rotav") || c.contains("level") || c.contains("tract")
+        "SOWING" -> c.contains("sow") || c.contains("seed")
+        "IRRIGATION" -> c.contains("irrig") || c.contains("water") || c.contains("tube well") || c.contains("tubewell")
+        "FERTILIZER" -> c.contains("fert") || c.contains("urea") || c.contains("dap")
+        "SPRAYING" -> c.contains("spray") || c.contains("pest") || c.contains("fung") || c.contains("insect")
+        "WEEDING" -> c.contains("weed")
+        "HARVESTING" -> isIncome || c.contains("harvest") || c.contains("mandi") || c.contains("sale")
+        else -> true
+    }
+}
+
+private fun resolveOperationalPhase(tx: FarmTransaction): String =
+    resolvePhaseForCategory(tx.category, tx.type == "INCOME")
 
 @Composable
 private fun phaseIconAndBg(phaseName: String): Pair<Color, String> = when (phaseName) {
@@ -1459,7 +1769,8 @@ private fun phaseIconAndBg(phaseName: String): Pair<Color, String> = when (phase
     "Irrigation" -> ForestTint to "💧"
     "Sowing" -> ForestTint to "🌱"
     "Weeding" -> PresentTint to "🌿"
-    else -> SubtleSurface to "🚜"
+    "Land Preparation" -> SubtleSurface to "🚜"
+    else -> ForestTint to "🛠️"
 }
 
 @Composable
@@ -1496,9 +1807,9 @@ private fun FarmActivityDialog(
         (core + categories.map { it.name }).distinct()
     }
     var selectedCropId by remember {
-        mutableStateOf(
+        mutableStateOf<Int?>(
             initialTransaction?.cropSeasonId?.takeIf { id -> activeCrops.any { it.id == id } }
-                ?: activeCrops.first().id
+                ?: activeCrops.firstOrNull()?.id
         )
     }
     val initialInList = activityOptions.contains(initialActivity)
@@ -1626,8 +1937,15 @@ private fun FarmActivityDialog(
             modifier = Modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-                Text("1. Crop", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MutedInk)
+                Text("1. Crop (optional for Land Prep)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MutedInk)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        FilterChip(
+                            selected = selectedCropId == null,
+                            onClick = { selectedCropId = null },
+                            label = { Text("No Crop / Land Prep") }
+                        )
+                    }
                     items(activeCrops) { crop ->
                         FilterChip(
                             selected = selectedCropId == crop.id,
@@ -1635,6 +1953,13 @@ private fun FarmActivityDialog(
                             label = { Text(crop.cropName) }
                         )
                     }
+                }
+                if (activeCrops.isEmpty()) {
+                    Text(
+                        text = "No crop added yet — you can log Land Preparation or other plot work without a crop.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedInk
+                    )
                 }
 
                 // Queued same-day activities preview (e.g. Seed + Fertilizer + Tractor + Labour)
@@ -1808,9 +2133,11 @@ private fun FarmActivityDialog(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = isPaid, onClick = { isPaid = true }, label = { Text("Paid") })
-                    FilterChip(selected = !isPaid, onClick = { isPaid = false }, label = { Text("Pending / Udhaar") })
+                if (isHarvest || effectiveTotal > 0.0 || queuedSum > 0.0) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = isPaid, onClick = { isPaid = true }, label = { Text("Paid") })
+                        FilterChip(selected = !isPaid, onClick = { isPaid = false }, label = { Text("Pending / Udhaar") })
+                    }
                 }
 
                 if (parties.isNotEmpty()) {
@@ -1858,7 +2185,7 @@ private fun FarmExpenseDialog(
         val base = listOf("Seed", "Fertilizer", "Pesticide", "Irrigation", "Harvesting Cost", "Labour")
         (base + categories.map { it.name }).distinct()
     }
-    var selectedCropId by remember { mutableStateOf(activeCrops.first().id) }
+    var selectedCropId by remember { mutableStateOf(activeCrops.firstOrNull()?.id) }
     var category by remember { mutableStateOf(plotCategories.first()) }
     var amountText by remember { mutableStateOf("") }
     var isPaid by remember { mutableStateOf(true) }
@@ -1954,7 +2281,7 @@ private fun FarmCropSaleDialog(
     onDismiss: () -> Unit,
     onSave: (FarmTransaction) -> Unit
 ) {
-    var selectedCropId by remember { mutableStateOf(activeCrops.first().id) }
+    var selectedCropId by remember { mutableStateOf(activeCrops.firstOrNull()?.id) }
     var qtyText by remember { mutableStateOf("") }
     var rateText by remember { mutableStateOf("") }
     var isPaid by remember { mutableStateOf(true) }

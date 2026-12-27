@@ -44,6 +44,17 @@ data class WorkerReportData(
     val paymentLogs: List<DailyLog>
 )
 
+data class GroupLabourReportData(
+    val leaderFilter: String?, // null = All Leaders
+    val selectedMonths: List<String>,
+    val entries: List<GroupLabourEntry>,
+    val farmNameById: Map<Int, String>,
+    val totalHeadcount: Int,
+    val totalWages: Double,
+    val distinctLeaderCount: Int,
+    val byActivity: List<Triple<String, Int, Double>> // (activity, headcount, wages)
+)
+
 object ReportExporter {
     private val rawFmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
     private val prettyFmt = SimpleDateFormat("dd MMM yyyy (EEE)", Locale.getDefault())
@@ -362,6 +373,208 @@ object ReportExporter {
         }
 
         val file = File(reportsDir(context), "FarmHisab_${safeFileName(data.worker.name)}.csv")
+        file.writeText(sb.toString(), Charsets.UTF_8)
+        return file
+    }
+
+    // --- Group / Farm Labour Reports (Gang Leaders) ---
+    fun buildGroupLabourReportData(
+        leaderFilter: String?,
+        selectedMonths: List<String>,
+        allEntries: List<GroupLabourEntry>,
+        farms: List<FarmPlot>
+    ): GroupLabourReportData {
+        val monthSet = selectedMonths.toSet()
+        val filtered = allEntries
+            .filter { entry ->
+                val matchesMonth = monthSet.isEmpty() ||
+                    (entry.date.length >= 7 && entry.date.substring(0, 7) in monthSet)
+                val matchesLeader = leaderFilter.isNullOrBlank() ||
+                    entry.groupLeaderName.equals(leaderFilter, ignoreCase = true)
+                matchesMonth && matchesLeader
+            }
+            .sortedWith(compareBy<GroupLabourEntry> { it.date }.thenBy { it.id })
+        val farmMap = farms.associate { it.id to it.name }
+        val byActivity = filtered
+            .groupBy { it.activityType.trim().ifBlank { "General" } }
+            .entries
+            .map { (act, list) -> Triple(act, list.sumOf { it.headcount }, list.sumOf { it.totalDailyWage }) }
+            .sortedByDescending { it.third }
+
+        return GroupLabourReportData(
+            leaderFilter = leaderFilter?.takeIf { it.isNotBlank() },
+            selectedMonths = selectedMonths.sorted(),
+            entries = filtered,
+            farmNameById = farmMap,
+            totalHeadcount = filtered.sumOf { it.headcount },
+            totalWages = filtered.sumOf { it.totalDailyWage },
+            distinctLeaderCount = filtered.map { it.groupLeaderName.trim().lowercase() }.distinct().size,
+            byActivity = byActivity
+        )
+    }
+
+    fun shareGroupLabourPdf(context: Context, data: GroupLabourReportData) {
+        val file = buildGroupLabourPdfFile(context, data)
+        shareFile(context, file, "application/pdf", "Share Farm Labour PDF")
+    }
+
+    fun downloadGroupLabourPdf(context: Context, data: GroupLabourReportData) {
+        val file = buildGroupLabourPdfFile(context, data)
+        saveToDownloads(context, file, "application/pdf")
+    }
+
+    private fun buildGroupLabourPdfFile(context: Context, data: GroupLabourReportData): File {
+        val doc = PdfDocument()
+        val pageWidth = 595
+        val pageHeight = 842
+        val margin = 36f
+        val contentWidth = pageWidth - margin * 2f
+
+        var pageNumber = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+        var canvas = page.canvas
+        var y = 44f
+
+        val titlePaint = Paint().apply {
+            color = Color.rgb(35, 93, 58)
+            textSize = 18f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            isAntiAlias = true
+        }
+        val headingPaint = Paint().apply {
+            color = Color.rgb(35, 93, 58)
+            textSize = 11f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            isAntiAlias = true
+        }
+        val bodyPaint = Paint().apply {
+            color = Color.rgb(30, 35, 40)
+            textSize = 9.5f
+            isAntiAlias = true
+        }
+        val mutedPaint = Paint().apply {
+            color = Color.rgb(100, 105, 110)
+            textSize = 9f
+            isAntiAlias = true
+        }
+        val linePaint = Paint().apply {
+            color = Color.rgb(215, 220, 224)
+            strokeWidth = 1f
+        }
+        val boxBgPaint = Paint().apply {
+            color = Color.rgb(232, 243, 236)
+            style = Paint.Style.FILL
+        }
+        val zebraPaint = Paint().apply {
+            color = Color.rgb(248, 250, 249)
+            style = Paint.Style.FILL
+        }
+
+        fun nextPage() {
+            doc.finishPage(page)
+            pageNumber++
+            page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+            canvas = page.canvas
+            y = 44f
+        }
+
+        fun ensureSpace(needed: Float) {
+            if (y + needed > pageHeight - 40f) nextPage()
+        }
+
+        val label = data.leaderFilter ?: "All Group Leaders"
+        canvas.drawText("FarmHisab • Farm Labour Report", margin, y, titlePaint)
+        y += 18f
+        canvas.drawText(
+            "$label  •  ${data.selectedMonths.joinToString(", ") { formatYearMonthLabel(it) }}",
+            margin, y, mutedPaint
+        )
+        y += 14f
+        canvas.drawLine(margin, y, pageWidth - margin, y, linePaint)
+        y += 16f
+
+        canvas.drawRoundRect(margin, y, pageWidth - margin, y + 50f, 10f, 10f, boxBgPaint)
+        canvas.drawText("Total Wages: ₹${data.totalWages.toInt()}", margin + 14f, y + 22f, headingPaint)
+        canvas.drawText("Total Workers: ${data.totalHeadcount}", margin + 200f, y + 22f, headingPaint)
+        canvas.drawText("Leaders: ${data.distinctLeaderCount}", margin + 360f, y + 22f, headingPaint)
+        canvas.drawText("Entries: ${data.entries.size}", margin + 14f, y + 40f, mutedPaint)
+        y += 66f
+
+        if (data.byActivity.isNotEmpty()) {
+            canvas.drawText("Activity Breakdown", margin, y, headingPaint)
+            y += 14f
+            data.byActivity.forEachIndexed { idx, (act, hc, wage) ->
+                ensureSpace(20f)
+                if (idx % 2 == 1) canvas.drawRect(margin, y - 10f, pageWidth - margin, y + 6f, zebraPaint)
+                canvas.drawText(act.take(28), margin + 8f, y, bodyPaint)
+                canvas.drawText("$hc workers", margin + 240f, y, mutedPaint)
+                canvas.drawText("₹${wage.toInt()}", pageWidth - margin - 70f, y, headingPaint)
+                y += 16f
+            }
+            y += 10f
+        }
+
+        ensureSpace(32f)
+        canvas.drawText("Work Log", margin, y, headingPaint)
+        y += 14f
+        canvas.drawLine(margin, y - 8f, pageWidth - margin, y - 8f, linePaint)
+        data.entries.forEachIndexed { idx, entry ->
+            ensureSpace(20f)
+            if (idx % 2 == 1) canvas.drawRect(margin, y - 10f, pageWidth - margin, y + 7f, zebraPaint)
+            val farmName = data.farmNameById[entry.farmId] ?: "Farm"
+            canvas.drawText(entry.date, margin + 4f, y, mutedPaint)
+            canvas.drawText(entry.groupLeaderName.take(18), margin + 74f, y, bodyPaint)
+            canvas.drawText("${entry.headcount}w", margin + 190f, y, bodyPaint)
+            canvas.drawText(entry.activityType.take(16), margin + 226f, y, bodyPaint)
+            canvas.drawText(farmName.take(16), margin + 332f, y, mutedPaint)
+            canvas.drawText("₹${entry.totalDailyWage.toInt()}", pageWidth - margin - 62f, y, headingPaint)
+            y += 17f
+        }
+
+        doc.finishPage(page)
+        val file = File(reportsDir(context), "FarmHisab_FarmLabour_${safeFileName(label)}.pdf")
+        FileOutputStream(file).use { out -> doc.writeTo(out) }
+        doc.close()
+        return file
+    }
+
+    fun shareGroupLabourCsv(context: Context, data: GroupLabourReportData) {
+        val file = buildGroupLabourCsvFile(context, data)
+        shareFile(context, file, "text/csv", "Share Farm Labour CSV")
+    }
+
+    fun downloadGroupLabourCsv(context: Context, data: GroupLabourReportData) {
+        val file = buildGroupLabourCsvFile(context, data)
+        saveToDownloads(context, file, "text/csv")
+    }
+
+    private fun buildGroupLabourCsvFile(context: Context, data: GroupLabourReportData): File {
+        val sb = StringBuilder()
+        sb.append('\uFEFF')
+        sb.append("FarmHisab Farm Labour Report\n")
+        sb.append("Leader,${sanitizeCsvCell(data.leaderFilter ?: "All Leaders")}\n")
+        sb.append("Months,${sanitizeCsvCell(data.selectedMonths.joinToString(", ") { formatYearMonthLabel(it) })}\n\n")
+        sb.append("Total Entries,${data.entries.size}\n")
+        sb.append("Total Workers (Headcount),${data.totalHeadcount}\n")
+        sb.append("Distinct Leaders,${data.distinctLeaderCount}\n")
+        sb.append("Total Wages,₹${data.totalWages.toInt()}\n\n")
+        sb.append("Date,Group Leader,Headcount,Activity,Farm,Wage,Notes\n")
+        data.entries.forEach { entry ->
+            val farmName = data.farmNameById[entry.farmId] ?: ""
+            sb.append(
+                listOf(
+                    entry.date,
+                    sanitizeCsvCell(entry.groupLeaderName),
+                    entry.headcount.toString(),
+                    sanitizeCsvCell(entry.activityType),
+                    sanitizeCsvCell(farmName),
+                    entry.totalDailyWage.toInt().toString(),
+                    sanitizeCsvCell(entry.notes)
+                ).joinToString(",")
+            ).append('\n')
+        }
+        val label = data.leaderFilter ?: "All"
+        val file = File(reportsDir(context), "FarmHisab_FarmLabour_${safeFileName(label)}.csv")
         file.writeText(sb.toString(), Charsets.UTF_8)
         return file
     }

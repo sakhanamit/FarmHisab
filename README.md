@@ -4,12 +4,12 @@
 
 **Complete offline-first Android ledger for farm income, expenses, crops, contracts, party khata, and labour payroll.**
 
-[![Release](https://img.shields.io/badge/Release-v4.5-235D3A?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.5)
+[![Release](https://img.shields.io/badge/Release-v4.6-235D3A?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.6)
 [![Platform](https://img.shields.io/badge/Android-API%2026%2B-0F766E?style=flat-square&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-2E7D4F?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Room](https://img.shields.io/badge/Database-Room%20SQLite-D99B26?style=flat-square)](https://developer.android.com/training/data-storage/room)
 
-[**Download v4.5 APK (5.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
+[**Download v4.6 APK (5.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
 
 </div>
 
@@ -18,6 +18,17 @@
 ## Your Data Stays With You
 
 **FarmHisab** works 100% offline with Room SQLite — no account or login required. Use it in your farm or village without internet. Internet is only needed when you choose Google Drive backup or check for app updates.
+
+---
+
+## What's New in v4.6
+
+- **Permanent Labour & Farm Labour Split + Crew Sub-Tab (`MIGRATION_9_10`, Room v10)**: Organized the **Labour** tab into **`Permanent Labour`** (**`Attendance | Hisab | Crew`**) and **`Farm Labour`** (daily group/gang-leader wages), with farm-linked daily wage logs (`farm_id`, `activity_type`, `linked_tx_id`).
+- **Complete Labour Reports**: Added a 3-way selector (**`Permanent | Daily Wages | Farm Labour`**) in **Labour Reports** with leader filtering, multi-month rollups, activity breakdowns, and PDF/CSV export & share for every labour type.
+- **Crop-Free Land Preparation & Farm Activity Logging**: Log **Land Preparation** or other plot activities before registering an active crop using the **`No Crop / Land Prep`** option in `FarmActivityDialog`.
+- **Daily Wage Logs Visible in Farm Detail**: Daily wage worker entries tagged to a farm (including entries with no advance) now appear directly inside that farm's **7-phase Activity Log** and **Activities** KPI count without double-counting Khata totals. Generic/unmatched tasks now group under **`General Work`**.
+- **Delete Farm Land Option**: Added a **Delete Farm** button in the **Farm Detail** top bar with a confirmation dialog (linked transactions and logs remain safely in history).
+- **Hardened Backup & Restore**: Added missing backup/restore coverage for **`group_labour_entries`**, **`expense_categories`**, `tenure`, `sharePercent`, `yieldQuintals`, `fieldScoutedFlag`, and `attachmentPath`; atomic Room transaction rollback on error; UTF-8 BOM stripping; null-safe JSON parsing; improved Google Drive file picker MIME types; and protection against overwriting a writable backup URI with a read-only restore URI.
 
 ---
 

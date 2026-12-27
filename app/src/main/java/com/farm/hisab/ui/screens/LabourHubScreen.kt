@@ -57,7 +57,8 @@ fun LabourHubScreen(
 ) {
     val strings = LocalAppStrings.current
     val selectedMonth by viewModel.selectedMonth.collectAsState()
-    var subTab by remember { mutableIntStateOf(0) } // 0=Attendance, 1=Hisab, 2=Daily (Group), 3=Crew
+    var subTab by remember { mutableIntStateOf(0) } // 0=Permanent Labour, 1=Farm Labour
+    var permanentSubTab by remember { mutableIntStateOf(0) } // 0=Attendance, 1=Hisab, 2=Crew
     var showAddWorkerDialog by remember { mutableStateOf(false) }
     var showGroupEntryDialog by remember { mutableStateOf(false) }
     var editingGroupEntry by remember { mutableStateOf<GroupLabourEntry?>(null) }
@@ -74,7 +75,13 @@ fun LabourHubScreen(
             .distinctBy { it.lowercase() }
     }
 
-    BackHandler(enabled = subTab != 0) { subTab = 0 }
+    BackHandler(enabled = subTab != 0 || permanentSubTab != 0) {
+        if (subTab != 0) {
+            subTab = 0
+        } else if (permanentSubTab != 0) {
+            permanentSubTab = 0
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(CanvasBg)) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -117,7 +124,7 @@ fun LabourHubScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text(if (subTab == 2) "Search leader, farm, or activity..." else "Search workers...") },
+                    placeholder = { Text(if (subTab == 1) "Search leader, farm, or activity..." else "Search workers...") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -132,7 +139,7 @@ fun LabourHubScreen(
                 )
             }
 
-            // 4-Section Toggle: Attendance | Hisab | Daily (Group) | Crew
+            // 2-Section Top Toggle: Permanent Labour | Farm Labour
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -142,7 +149,7 @@ fun LabourHubScreen(
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                listOf(strings.attendance, "Hisab", "Daily", strings.crew).forEachIndexed { idx, title ->
+                listOf("Permanent Labour", "Farm Labour").forEachIndexed { idx, title ->
                     val active = subTab == idx
                     Surface(
                         modifier = Modifier
@@ -154,12 +161,12 @@ fun LabourHubScreen(
                     ) {
                         Text(
                             text = title,
-                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             color = if (active) ForestPrimary else MutedInk
                         )
@@ -167,19 +174,65 @@ fun LabourHubScreen(
                 }
             }
 
+            if (subTab == 0) {
+                // Inside Permanent Labour: Attendance | Hisab | Crew
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(SubtleSurface)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    listOf(strings.attendance, "Hisab", strings.crew).forEachIndexed { idx, title ->
+                        val active = permanentSubTab == idx
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { permanentSubTab = idx },
+                            color = if (active) CardSurface else Color.Transparent,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = title,
+                                modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) ForestPrimary else MutedInk
+                            )
+                        }
+                    }
+                }
+            }
+
             Box(modifier = Modifier.weight(1f)) {
-                when (subTab) {
-                    0 -> TodayScreen(
-                        viewModel = viewModel,
-                        externalSearchQuery = searchQuery,
-                        onSelectWorker = onSelectWorker
-                    )
-                    1 -> HisabScreen(
-                        viewModel = viewModel,
-                        searchQuery = searchQuery,
-                        onSelectWorker = onSelectWorker
-                    )
-                    2 -> DailyGroupLabourSection(
+                if (subTab == 0) {
+                    when (permanentSubTab) {
+                        0 -> TodayScreen(
+                            viewModel = viewModel,
+                            externalSearchQuery = searchQuery,
+                            onSelectWorker = onSelectWorker
+                        )
+                        1 -> HisabScreen(
+                            viewModel = viewModel,
+                            searchQuery = searchQuery,
+                            onSelectWorker = onSelectWorker
+                        )
+                        else -> CrewScreen(
+                            viewModel = viewModel,
+                            externalSearchQuery = searchQuery,
+                            onSelectWorker = onSelectWorker,
+                            onAddWorker = { showAddWorkerDialog = true }
+                        )
+                    }
+                } else {
+                    DailyGroupLabourSection(
                         selectedMonth = selectedMonth,
                         entries = allGroupEntries,
                         farms = farms,
@@ -189,21 +242,15 @@ fun LabourHubScreen(
                             showGroupEntryDialog = true
                         }
                     )
-                    else -> CrewScreen(
-                        viewModel = viewModel,
-                        externalSearchQuery = searchQuery,
-                        onSelectWorker = onSelectWorker,
-                        onAddWorker = { showAddWorkerDialog = true }
-                    )
                 }
             }
         }
 
         // Single consistent dark forest green circular '+' FAB
-        // On Daily tab -> opens Group Labour Entry dialog; on other tabs -> opens Add Worker dialog
+        // On Farm Labour tab -> opens Group Labour Entry dialog; on Permanent Labour -> opens Add Worker dialog
         FloatingActionButton(
             onClick = {
-                if (subTab == 2) {
+                if (subTab == 1) {
                     editingGroupEntry = null
                     showGroupEntryDialog = true
                 } else {
@@ -220,7 +267,7 @@ fun LabourHubScreen(
         ) {
             Icon(
                 Icons.Default.Add,
-                contentDescription = if (subTab == 2) "Add Daily Group Labour" else "Add Worker",
+                contentDescription = if (subTab == 1) "Add Farm Labour" else "Add Worker",
                 modifier = Modifier.size(26.dp)
             )
         }

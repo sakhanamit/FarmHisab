@@ -10,6 +10,9 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
+fun isDailyWageWorker(worker: Worker): Boolean =
+    worker.type.equals("TEMPORARY", ignoreCase = true) || worker.type.equals("DAILY", ignoreCase = true)
+
 data class WorkerMonthlySummary(
     val worker: Worker,
     val totalAttendanceDays: Double = 0.0,
@@ -84,6 +87,12 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Labour Flows ---
     val workers: StateFlow<List<Worker>> = dao.getAllActiveWorkers()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allWorkers: StateFlow<List<Worker>> = dao.getAllWorkers()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allDailyLogs: StateFlow<List<DailyLog>> = dao.getAllLogs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val selectedWorker: StateFlow<Worker?> = combine(workers, selectedWorkerId) { list, id ->
@@ -301,7 +310,172 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
     // --- Labour Actions ---
     fun saveLog(date: String, workerId: Int, attendance: Double, advancePaid: Double, notes: String = "", otHours: Double = 0.0) {
         viewModelScope.launch(Dispatchers.IO) {
-            dao.saveLog(DailyLog(date, workerId, attendance, advancePaid, otHours, notes))
+            val existing = dao.getLogForDateAndWorker(date, workerId)
+            dao.saveLog(
+                DailyLog(
+                    date = date,
+                    workerId = workerId,
+                    attendance = attendance,
+                    advancePaid = advancePaid,
+                    overtimeHours = otHours,
+                    notes = notes,
+                    farmId = existing?.farmId,
+                    activityType = existing?.activityType.orEmpty(),
+                    linkedTxId = existing?.linkedTxId
+                )
+            )
+        }
+    }
+
+    /**
+     * Records or updates an advance for a permanent/staff worker without linking to any farm plot.
+     * Maintains at most one synced Daily Book expense transaction per (date, worker).
+     */
+    fun saveStaffAdvance(
+        date: String,
+        worker: Worker,
+        attendance: Double,
+        advancePaid: Double,
+        notes: String = "",
+        otHours: Double = 0.0
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cleanAdvance = advancePaid.coerceAtLeast(0.0)
+            val cleanNotes = notes.trim()
+            val existing = dao.getLogForDateAndWorker(date, worker.id)
+            val linkedTxId = if (cleanAdvance > 0.0) {
+                val txNotes = buildString {
+                    append("Wage Advance: ${worker.name}")
+                    if (cleanNotes.isNotBlank()) append(" — $cleanNotes")
+                }
+                dao.saveTransaction(
+                    FarmTransaction(
+                        id = existing?.linkedTxId?.toInt() ?: 0,
+                        date = date,
+                        type = "EXPENSE",
+                        category = "Labour Advance",
+                        farmId = null,
+                        cropSeasonId = null,
+                        partyId = null,
+                        totalAmount = cleanAdvance,
+                        paidAmount = cleanAdvance,
+                        paymentStatus = "PAID",
+                        notes = txNotes
+                    )
+                )
+            } else {
+                existing?.linkedTxId?.let { dao.deleteTransactionById(it.toInt()) }
+                null
+            }
+            dao.saveLog(
+                DailyLog(
+                    date = date,
+                    workerId = worker.id,
+                    attendance = attendance,
+                    advancePaid = cleanAdvance,
+                    overtimeHours = otHours,
+                    notes = cleanNotes,
+                    farmId = null,
+                    activityType = "",
+                    linkedTxId = linkedTxId
+                )
+            )
+        }
+    }
+
+    /**
+     * Creates or updates a daily-wage work entry (date, Full/Half day, advance, farm plot, activity).
+     * Handles date moves cleanly and syncs advance expenses to the ledger without duplication.
+     */
+    fun saveDailyWageLog(
+        oldDate: String?,
+        date: String,
+        worker: Worker,
+        attendance: Double,
+        advancePaid: Double,
+        farmId: Int?,
+        activityType: String,
+        notes: String = "",
+        existingLinkedTxId: Long? = null
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val normalizedDate = date.trim()
+            if (normalizedDate.isBlank()) return@launch
+            val cleanAdvance = advancePaid.coerceAtLeast(0.0)
+            val cleanActivity = activityType.trim()
+            val cleanNotes = notes.trim()
+            val normalizedAttendance = if (attendance >= 0.75) 1.0 else if (attendance > 0.0) 0.5 else 0.0
+
+            // If editing an entry and its date changed, remove the previous row (and note its txId).
+            var txIdToReuse = existingLinkedTxId
+            if (!oldDate.isNullOrBlank() && oldDate != normalizedDate) {
+                val oldRow = dao.getLogForDateAndWorker(oldDate, worker.id)
+                if (txIdToReuse == null) txIdToReuse = oldRow?.linkedTxId
+                dao.deleteLog(oldDate, worker.id)
+            }
+
+            // Also avoid leaking a linked tx if another entry already existed on the target date.
+            val targetRow = dao.getLogForDateAndWorker(normalizedDate, worker.id)
+            if (targetRow?.linkedTxId != null && targetRow.linkedTxId != txIdToReuse) {
+                dao.deleteTransactionById(targetRow.linkedTxId.toInt())
+            } else if (txIdToReuse == null) {
+                txIdToReuse = targetRow?.linkedTxId
+            }
+
+            val dayLabel = when (normalizedAttendance) {
+                1.0 -> "Full Day"
+                0.5 -> "Half Day"
+                else -> "Absent"
+            }
+            val linkedTxId = if (cleanAdvance > 0.0) {
+                val category = if (cleanActivity.isNotBlank()) "$cleanActivity • Labour Advance" else "Labour Advance"
+                val txNotes = buildString {
+                    append("Daily: ${worker.name} • $dayLabel")
+                    if (cleanActivity.isNotBlank()) append(" • $cleanActivity")
+                    if (cleanNotes.isNotBlank()) append(" — $cleanNotes")
+                }
+                dao.saveTransaction(
+                    FarmTransaction(
+                        id = txIdToReuse?.toInt() ?: 0,
+                        date = normalizedDate,
+                        type = "EXPENSE",
+                        category = category,
+                        farmId = farmId,
+                        cropSeasonId = null,
+                        partyId = null,
+                        totalAmount = cleanAdvance,
+                        paidAmount = cleanAdvance,
+                        paymentStatus = "PAID",
+                        notes = txNotes
+                    )
+                )
+            } else {
+                txIdToReuse?.let { dao.deleteTransactionById(it.toInt()) }
+                null
+            }
+
+            dao.saveLog(
+                DailyLog(
+                    date = normalizedDate,
+                    workerId = worker.id,
+                    attendance = normalizedAttendance,
+                    advancePaid = cleanAdvance,
+                    overtimeHours = targetRow?.overtimeHours ?: 0.0,
+                    notes = cleanNotes,
+                    farmId = farmId,
+                    activityType = cleanActivity,
+                    linkedTxId = linkedTxId
+                )
+            )
+        }
+    }
+
+    fun deleteDailyLog(log: DailyLog) {
+        viewModelScope.launch(Dispatchers.IO) {
+            log.linkedTxId?.let { txId ->
+                dao.deleteTransactionById(txId.toInt())
+            }
+            dao.deleteLog(log.date, log.workerId)
         }
     }
 
