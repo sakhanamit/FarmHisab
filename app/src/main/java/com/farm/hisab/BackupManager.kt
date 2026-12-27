@@ -160,6 +160,7 @@ object BackupManager {
         dao.getAllFarms().first().forEach { f ->
             farmsArr.put(JSONObject().apply {
                 put("id", f.id); put("name", f.name); put("area", f.area); put("location", f.location)
+                put("tenure", f.tenure); put("sharePercent", f.sharePercent)
             })
         }
         root.put("farm_plots", farmsArr)
@@ -168,11 +169,22 @@ object BackupManager {
         dao.getAllCropSeasons().first().forEach { c ->
             cropsArr.put(JSONObject().apply {
                 put("id", c.id); put("cropName", c.cropName); put("seasonName", c.seasonName)
-                put("farmId", c.farmId); put("sowingDate", c.sowingDate); put("harvestDate", c.harvestDate)
+                put("farmId", c.farmId ?: JSONObject.NULL)
+                put("sowingDate", c.sowingDate); put("harvestDate", c.harvestDate)
                 put("isArchived", c.isArchived)
+                put("yieldQuintals", c.yieldQuintals)
+                put("fieldScoutedFlag", c.fieldScoutedFlag)
             })
         }
         root.put("crop_seasons", cropsArr)
+
+        val categoriesArr = JSONArray()
+        dao.getAllCategories().first().forEach { cat ->
+            categoriesArr.put(JSONObject().apply {
+                put("id", cat.id); put("name", cat.name); put("isCustom", cat.isCustom)
+            })
+        }
+        root.put("expense_categories", categoriesArr)
 
         val partiesArr = JSONArray()
         dao.getAllParties().first().forEach { p ->
@@ -187,10 +199,15 @@ object BackupManager {
         dao.getAllTransactions().first().forEach { t ->
             txArr.put(JSONObject().apply {
                 put("id", t.id); put("date", t.date); put("type", t.type)
-                put("farmId", t.farmId); put("cropSeasonId", t.cropSeasonId); put("partyId", t.partyId)
-                put("category", t.category); put("quantity", t.quantity); put("rate", t.rate)
+                put("farmId", t.farmId ?: JSONObject.NULL)
+                put("cropSeasonId", t.cropSeasonId ?: JSONObject.NULL)
+                put("partyId", t.partyId ?: JSONObject.NULL)
+                put("category", t.category)
+                put("quantity", t.quantity ?: JSONObject.NULL)
+                put("rate", t.rate ?: JSONObject.NULL)
                 put("totalAmount", t.totalAmount); put("paidAmount", t.paidAmount)
                 put("paymentStatus", t.paymentStatus); put("dueDate", t.dueDate); put("notes", t.notes)
+                put("attachmentPath", t.attachmentPath)
             })
         }
         root.put("farm_transactions", txArr)
@@ -223,6 +240,21 @@ object BackupManager {
             })
         }
         root.put("contract_deliveries", delArr)
+
+        val groupArr = JSONArray()
+        dao.getAllGroupLabourEntries().first().forEach { g ->
+            groupArr.put(JSONObject().apply {
+                put("id", g.id); put("date", g.date)
+                put("groupLeaderName", g.groupLeaderName)
+                put("headcount", g.headcount)
+                put("activityType", g.activityType)
+                put("totalDailyWage", g.totalDailyWage)
+                put("farmId", g.farmId)
+                put("notes", g.notes)
+                put("linkedTxId", g.linkedTxId ?: JSONObject.NULL)
+            })
+        }
+        root.put("group_labour_entries", groupArr)
 
         val jsonText = root.toString(2)
         val now = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
@@ -351,91 +383,241 @@ object BackupManager {
         }
     }
 
+    private fun JSONObject.optCleanString(key: String, fallback: String = ""): String {
+        return if (!has(key) || isNull(key)) fallback else optString(key, fallback)
+    }
+
+    private fun JSONObject.optNullableInt(key: String): Int? {
+        if (!has(key) || isNull(key)) return null
+        val raw = opt(key) ?: return null
+        return when (raw) {
+            is Number -> raw.toInt()
+            is String -> raw.trim().toIntOrNull()
+            else -> null
+        }
+    }
+
+    private fun JSONObject.optNullableLong(key: String): Long? {
+        if (!has(key) || isNull(key)) return null
+        val raw = opt(key) ?: return null
+        return when (raw) {
+            is Number -> raw.toLong()
+            is String -> raw.trim().toLongOrNull()
+            else -> null
+        }
+    }
+
+    private fun JSONObject.optNullableDouble(key: String): Double? {
+        if (!has(key) || isNull(key)) return null
+        val v = optDouble(key, Double.NaN)
+        return if (v.isNaN()) null else v
+    }
+
     suspend fun restoreFromJson(context: Context, text: String): Boolean {
         return try {
-            if (text.isBlank()) return false
-            val root = JSONObject(text)
-            if (root.optString("app") != "FarmHisab") return false
-            val dao = FarmDatabase.getDatabase(context).farmDao()
+            val cleaned = text.trimStart('\uFEFF').trim()
+            if (cleaned.isBlank()) return false
+            val root = JSONObject(cleaned)
+            if (root.optCleanString("app") != "FarmHisab") return false
+            val db = FarmDatabase.getDatabase(context)
+            val dao = db.farmDao()
 
-            root.optJSONArray("workers")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    dao.saveWorker(Worker(o.getInt("id"), o.getString("name"), o.optString("phone"), o.getString("type"), o.getDouble("rate"), o.optBoolean("isActive", true)))
-                }
-            }
-            root.optJSONArray("daily_logs")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    dao.saveLog(
-                        DailyLog(
-                            date = o.getString("date"),
-                            workerId = o.getInt("workerId"),
-                            attendance = o.getDouble("attendance"),
-                            advancePaid = o.optDouble("advancePaid", 0.0),
-                            overtimeHours = o.optDouble("overtimeHours", 0.0),
-                            notes = o.optString("notes"),
-                            farmId = if (o.isNull("farmId")) null else o.optInt("farmId"),
-                            activityType = o.optString("activityType", ""),
-                            linkedTxId = if (o.isNull("linkedTxId")) null else o.optLong("linkedTxId")
+            db.runInTransaction {
+                root.optJSONArray("workers")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        dao.saveWorker(
+                            Worker(
+                                id = o.optInt("id", 0),
+                                name = o.optCleanString("name"),
+                                phone = o.optCleanString("phone"),
+                                type = o.optCleanString("type", "PERMANENT"),
+                                rate = o.optDouble("rate", 0.0),
+                                isActive = o.optBoolean("isActive", true)
+                            )
                         )
-                    )
+                    }
+                }
+                root.optJSONArray("daily_logs")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val date = o.optCleanString("date")
+                        if (date.isBlank()) continue
+                        dao.saveLog(
+                            DailyLog(
+                                date = date,
+                                workerId = o.optInt("workerId", 0),
+                                attendance = o.optDouble("attendance", 0.0),
+                                advancePaid = o.optDouble("advancePaid", 0.0),
+                                overtimeHours = o.optDouble("overtimeHours", 0.0),
+                                notes = o.optCleanString("notes"),
+                                farmId = o.optNullableInt("farmId"),
+                                activityType = o.optCleanString("activityType"),
+                                linkedTxId = o.optNullableLong("linkedTxId")
+                            )
+                        )
+                    }
+                }
+                root.optJSONArray("farm_plots")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        dao.saveFarm(
+                            FarmPlot(
+                                id = o.optInt("id", 0),
+                                name = o.optCleanString("name"),
+                                area = o.optCleanString("area"),
+                                location = o.optCleanString("location"),
+                                tenure = o.optCleanString("tenure", "Owned"),
+                                sharePercent = o.optInt("sharePercent", 100)
+                            )
+                        )
+                    }
+                }
+                root.optJSONArray("crop_seasons")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        dao.saveCropSeason(
+                            CropSeason(
+                                id = o.optInt("id", 0),
+                                cropName = o.optCleanString("cropName"),
+                                seasonName = o.optCleanString("seasonName"),
+                                farmId = o.optNullableInt("farmId"),
+                                sowingDate = o.optCleanString("sowingDate"),
+                                harvestDate = o.optCleanString("harvestDate"),
+                                isArchived = o.optBoolean("isArchived", false),
+                                yieldQuintals = o.optDouble("yieldQuintals", 0.0),
+                                fieldScoutedFlag = o.optBoolean("fieldScoutedFlag", false)
+                            )
+                        )
+                    }
+                }
+                root.optJSONArray("expense_categories")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val name = o.optCleanString("name")
+                        if (name.isNotBlank()) {
+                            dao.saveCategory(
+                                ExpenseCategory(
+                                    id = o.optInt("id", 0),
+                                    name = name,
+                                    isCustom = o.optBoolean("isCustom", true)
+                                )
+                            )
+                        }
+                    }
+                }
+                root.optJSONArray("parties")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        dao.saveParty(
+                            Party(
+                                id = o.optInt("id", 0),
+                                name = o.optCleanString("name"),
+                                phone = o.optCleanString("phone"),
+                                role = o.optCleanString("role", "BUYER"),
+                                notes = o.optCleanString("notes")
+                            )
+                        )
+                    }
+                }
+                root.optJSONArray("farm_transactions")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        dao.saveTransaction(
+                            FarmTransaction(
+                                id = o.optInt("id", 0),
+                                date = o.optCleanString("date"),
+                                type = o.optCleanString("type", "EXPENSE"),
+                                farmId = o.optNullableInt("farmId"),
+                                cropSeasonId = o.optNullableInt("cropSeasonId"),
+                                partyId = o.optNullableInt("partyId"),
+                                category = o.optCleanString("category"),
+                                quantity = o.optNullableDouble("quantity"),
+                                rate = o.optNullableDouble("rate"),
+                                totalAmount = o.optDouble("totalAmount", 0.0),
+                                paidAmount = o.optDouble("paidAmount", 0.0),
+                                paymentStatus = o.optCleanString("paymentStatus", "PAID"),
+                                dueDate = o.optCleanString("dueDate"),
+                                notes = o.optCleanString("notes"),
+                                attachmentPath = o.optCleanString("attachmentPath")
+                            )
+                        )
+                    }
+                }
+                root.optJSONArray("farm_activities")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        dao.saveActivity(
+                            FarmActivity(
+                                id = o.optInt("id", 0),
+                                date = o.optCleanString("date"),
+                                cropSeasonId = o.optInt("cropSeasonId", 0),
+                                activityType = o.optCleanString("activityType"),
+                                cost = o.optDouble("cost", 0.0),
+                                notes = o.optCleanString("notes")
+                            )
+                        )
+                    }
+                }
+                root.optJSONArray("contracts")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        dao.saveContract(
+                            Contract(
+                                id = o.optInt("id", 0),
+                                buyerOrCompany = o.optCleanString("buyerOrCompany"),
+                                cropName = o.optCleanString("cropName"),
+                                agreedRate = o.optDouble("agreedRate", 0.0),
+                                unit = o.optCleanString("unit", "Quintal"),
+                                totalAgreedQty = o.optDouble("totalAgreedQty", 0.0),
+                                startDate = o.optCleanString("startDate"),
+                                notes = o.optCleanString("notes"),
+                                isClosed = o.optBoolean("isClosed", false)
+                            )
+                        )
+                    }
+                }
+                root.optJSONArray("contract_deliveries")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        dao.saveContractDelivery(
+                            ContractDelivery(
+                                id = o.optInt("id", 0),
+                                contractId = o.optInt("contractId", 0),
+                                date = o.optCleanString("date"),
+                                quantity = o.optDouble("quantity", 0.0),
+                                amount = o.optDouble("amount", 0.0),
+                                receivedAmount = o.optDouble("receivedAmount", 0.0),
+                                notes = o.optCleanString("notes")
+                            )
+                        )
+                    }
+                }
+                root.optJSONArray("group_labour_entries")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val date = o.optCleanString("date")
+                        if (date.isBlank()) continue
+                        dao.saveGroupLabourEntry(
+                            GroupLabourEntry(
+                                id = o.optInt("id", 0),
+                                date = date,
+                                groupLeaderName = o.optCleanString("groupLeaderName"),
+                                headcount = o.optInt("headcount", 1).coerceAtLeast(1),
+                                activityType = o.optCleanString("activityType"),
+                                totalDailyWage = o.optDouble("totalDailyWage", 0.0),
+                                farmId = o.optInt("farmId", 0),
+                                notes = o.optCleanString("notes"),
+                                linkedTxId = o.optNullableLong("linkedTxId")
+                            )
+                        )
+                    }
                 }
             }
-            root.optJSONArray("farm_plots")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    dao.saveFarm(FarmPlot(o.getInt("id"), o.getString("name"), o.optString("area"), o.optString("location")))
-                }
-            }
-            root.optJSONArray("crop_seasons")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    dao.saveCropSeason(CropSeason(o.getInt("id"), o.getString("cropName"), o.getString("seasonName"), if (o.isNull("farmId")) null else o.getInt("farmId"), o.optString("sowingDate"), o.optString("harvestDate"), o.optBoolean("isArchived", false)))
-                }
-            }
-            root.optJSONArray("parties")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    dao.saveParty(Party(o.getInt("id"), o.getString("name"), o.optString("phone"), o.optString("role", "BUYER"), o.optString("notes")))
-                }
-            }
-            root.optJSONArray("farm_transactions")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    dao.saveTransaction(FarmTransaction(
-                        id = o.getInt("id"), date = o.getString("date"), type = o.getString("type"),
-                        farmId = if (o.isNull("farmId")) null else o.getInt("farmId"),
-                        cropSeasonId = if (o.isNull("cropSeasonId")) null else o.getInt("cropSeasonId"),
-                        partyId = if (o.isNull("partyId")) null else o.getInt("partyId"),
-                        category = o.getString("category"),
-                        quantity = if (o.isNull("quantity")) null else o.getDouble("quantity"),
-                        rate = if (o.isNull("rate")) null else o.getDouble("rate"),
-                        totalAmount = o.getDouble("totalAmount"), paidAmount = o.getDouble("paidAmount"),
-                        paymentStatus = o.getString("paymentStatus"), dueDate = o.optString("dueDate"), notes = o.optString("notes")
-                    ))
-                }
-            }
-            root.optJSONArray("farm_activities")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    dao.saveActivity(FarmActivity(o.getInt("id"), o.getString("date"), o.getInt("cropSeasonId"), o.getString("activityType"), o.optDouble("cost", 0.0), o.optString("notes")))
-                }
-            }
-            root.optJSONArray("contracts")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    dao.saveContract(Contract(o.getInt("id"), o.getString("buyerOrCompany"), o.getString("cropName"), o.getDouble("agreedRate"), o.optString("unit", "Quintal"), o.optDouble("totalAgreedQty", 0.0), o.optString("startDate"), o.optString("notes"), o.optBoolean("isClosed", false)))
-                }
-            }
-            root.optJSONArray("contract_deliveries")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    dao.saveContractDelivery(ContractDelivery(o.getInt("id"), o.getInt("contractId"), o.getString("date"), o.getDouble("quantity"), o.getDouble("amount"), o.optDouble("receivedAmount", 0.0), o.optString("notes")))
-                }
-            }
+            AppHealthMonitor.recordEvent(context, "RESTORE", "OK", "Backup restored successfully")
             true
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppHealthMonitor.recordEvent(context, "RESTORE", "ERROR", e.message ?: e.javaClass.simpleName)
             false
         }
     }

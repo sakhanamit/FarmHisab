@@ -26,8 +26,8 @@ android {
         applicationId = "com.farm.hisab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "4.5"
+        versionCode = 13
+        versionName = "4.6"
     }
     buildFeatures {
         compose = true

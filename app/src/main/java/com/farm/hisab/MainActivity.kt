@@ -115,6 +115,49 @@ fun FarmHisabApp(
     var showBackupDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var reminderEnabled by remember { mutableStateOf(ReminderScheduler.isEnabled(context)) }
+    var promptedWeatherPerms by remember { mutableStateOf(false) }
+
+    val weatherPermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val notifGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            results[Manifest.permission.POST_NOTIFICATIONS]
+                ?: (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+        } else true
+        val locGranted = results[Manifest.permission.ACCESS_COARSE_LOCATION]
+            ?: (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+        if (locGranted) {
+            FarmBookPrefs.setLocationAdvisoriesEnabled(context, true)
+        }
+        if (notifGranted || locGranted) {
+            ReminderScheduler.scheduleDaily(context)
+            CropCycleScheduler.scheduleDaily(context)
+            runCatching {
+                val intent = Intent(context, CropCycleNotificationService::class.java).apply {
+                    putExtra(CropCycleNotificationService.EXTRA_FORCE_WEATHER_REFRESH, locGranted)
+                }
+                context.startService(intent)
+            }
+        }
+    }
+
+    LaunchedEffect(currentScreen) {
+        if (currentScreen == "MAIN" && !promptedWeatherPerms) {
+            promptedWeatherPerms = true
+            val missing = mutableListOf<String>()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                missing.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                missing.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+            if (missing.isNotEmpty()) {
+                weatherPermissionsLauncher.launch(missing.toTypedArray())
+            }
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -130,6 +173,15 @@ fun FarmHisabApp(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         FarmBookPrefs.setLocationAdvisoriesEnabled(context, granted)
+        if (granted) {
+            CropCycleScheduler.scheduleDaily(context)
+            runCatching {
+                val intent = Intent(context, CropCycleNotificationService::class.java).apply {
+                    putExtra(CropCycleNotificationService.EXTRA_FORCE_WEATHER_REFRESH, true)
+                }
+                context.startService(intent)
+            }
+        }
         Toast.makeText(
             context,
             if (granted) "Location enabled for local weather advisories" else "Location permission denied",
@@ -794,10 +846,16 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
         val uri: Uri? = result.data?.data
         if (uri != null) {
             scope.launch(Dispatchers.IO) {
-                BackupManager.setLinkedBackupUri(context, uri)
                 val ok = BackupManager.restoreFromUri(context, uri)
+                if (ok && !BackupManager.hasLinkedUri(context)) {
+                    BackupManager.setLinkedBackupUri(context, uri)
+                }
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, if (ok) "Backup restored successfully!" else "Invalid backup file", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        context,
+                        if (ok) "Backup restored successfully!" else "Could not restore backup. Please check the file is a valid FarmHisab JSON backup.",
+                        Toast.LENGTH_LONG
+                    ).show()
                     if (ok) onDismiss()
                 }
             }
@@ -838,7 +896,11 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
     fun launchRestoreSameLocation() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/json"
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("application/json", "text/plain", "application/octet-stream")
+            )
             val savedUri = BackupManager.getLinkedBackupUri(context)
             if (savedUri != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, savedUri)

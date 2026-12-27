@@ -1,4 +1,18 @@
-# FarmHisab v4.5 Release Notes
+# FarmHisab v4.6 Release Notes
+
+## What's New in v4.6
+- **Permanent Labour & Farm Labour Split + Crew Sub-Tab (`MIGRATION_9_10`, Room v10)**: Split the **Labour** hub into **`Permanent Labour`** (**`Attendance | Hisab | Crew`**) and **`Farm Labour`** (daily group/gang-leader wages), linking daily wage worker logs directly to farm plots.
+- **Reports for All Labour Types**: Added **`Permanent | Daily Wages | Farm Labour`** in **Labour Reports** with PDF & CSV share/download, leader filter, multi-month selection, and activity breakdown.
+- **Crop-Free Land Preparation & Activities**: Removed the crop-required block on `+ Log Activity` and phase `+` buttons so farmers can log **Land Preparation** or other plot work before registering a crop (`No Crop / Land Prep` chip).
+- **Daily Wage Logs Inside Farm Detail View**: Unlinked daily wage worker entries tagged to a farm (even with ₹0 advance) now appear inside the farm's **7-phase Activity Log** and **Activities** count without double-counting Khata/Reports. Generic/custom activities now group cleanly under **`General Work`**.
+- **Delete Farm Land**: Added a **Delete Farm** action in the **Farm Detail** top bar with confirmation dialog (linked history remains preserved).
+- **Edit & Delete Labour Activities from Farm Detail**: Reused `LogDailyWorkDialog` so daily wage activities can be edited/deleted directly from the Farm Detail Activity Log, with an explicit warning that deleting also removes the entry from **Permanent Labour (Daily)** or **Farm Labour (Group Wages)**.
+- **Smart Weather Notifications & Permission Prompts**: Automatically prompts for missing `POST_NOTIFICATIONS` and `ACCESS_COARSE_LOCATION` permissions on the main screen, refreshes the Open-Meteo weather engine immediately when granted, and sends daily standalone smart notifications for **rain (`≥ 5mm`)**, **frost (`≤ 4°C`)**, and **heatwaves (`≥ 40°C`)** affecting active crops.
+- **Backup & Restore Hardening**:
+  - Added export/restore for `group_labour_entries`, `expense_categories`, `tenure`, `sharePercent`, `yieldQuintals`, `fieldScoutedFlag`, and `attachmentPath`.
+  - Wrapped `restoreFromJson()` in `db.runInTransaction { ... }` with null-safe JSON helpers, UTF-8 BOM stripping, explicit `JSONObject.NULL` writes, and health-monitor logging.
+  - Preserves existing writable auto-backup URIs on restore, and expands `ACTION_OPEN_DOCUMENT` MIME types so Google Drive doesn't grey out backup `.json` files.
+- **Additional Polish & Safety**: Guarded `FarmExpenseDialog` and `FarmCropSaleDialog` with `firstOrNull()?.id`, and hid the `Pending / Udhaar` chip on zero-cost entries in `FarmActivityDialog`.
 
 ## What's New in v4.5
 - **Daily Group Attendance / Gang Leader Entry Model (Labour → `Daily`)**:

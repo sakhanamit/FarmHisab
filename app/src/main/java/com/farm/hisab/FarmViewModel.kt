@@ -89,6 +89,12 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
     val workers: StateFlow<List<Worker>> = dao.getAllActiveWorkers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val allWorkers: StateFlow<List<Worker>> = dao.getAllWorkers()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allDailyLogs: StateFlow<List<DailyLog>> = dao.getAllLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val selectedWorker: StateFlow<Worker?> = combine(workers, selectedWorkerId) { list, id ->
         if (id != null) list.find { it.id == id } else list.firstOrNull()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)

@@ -29,14 +29,19 @@ class CropCycleNotificationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val forceWeather = intent?.getBooleanExtra(EXTRA_FORCE_WEATHER_REFRESH, false) ?: false
         serviceScope.launch {
             try {
-                CropCycleNotificationDispatcher.evaluateAndNotify(applicationContext)
+                CropCycleNotificationDispatcher.evaluateAndNotify(applicationContext, forceWeatherRefresh = forceWeather)
             } finally {
                 stopSelf(startId)
             }
         }
         return START_NOT_STICKY
+    }
+
+    companion object {
+        const val EXTRA_FORCE_WEATHER_REFRESH = "force_weather_refresh"
     }
 
     override fun onDestroy() {
@@ -136,7 +141,64 @@ object CropCycleNotificationDispatcher {
             weather = weather,
             referenceMillis = System.currentTimeMillis(),
             language = language
-        )
+        ).toMutableList()
+
+        // Standalone Smart Weather Alerts affecting active crops (rain, frost, heatwave)
+        if (weather.source == "OPEN_METEO") {
+            val cropNames = crops.map { it.cropName.trim() }.filter { it.isNotBlank() }.distinct().take(3).joinToString(", ")
+            val cropTarget = cropNames.ifBlank { "your active crops" }
+            if (weather.rainExpected) {
+                alerts.add(
+                    CropMilestoneAlert(
+                        notificationId = "weather_rain_$cropTarget",
+                        cropId = 0,
+                        cropName = cropTarget,
+                        farmName = "",
+                        elapsedDays = 0,
+                        milestoneDay = 0,
+                        type = MilestoneType.IRRIGATION,
+                        irrigationAdjustment = IrrigationAdjustment.SKIP_FOR_RAIN,
+                        title = "🌧 Rain Alert for $cropTarget",
+                        message = "Forecast shows ${weather.rainMm.toInt()} mm rain nearby. Pause irrigation and spraying until skies clear.",
+                        severity = AlertSeverity.WARNING
+                    )
+                )
+            }
+            if (weather.frostRisk) {
+                alerts.add(
+                    CropMilestoneAlert(
+                        notificationId = "weather_frost_$cropTarget",
+                        cropId = 0,
+                        cropName = cropTarget,
+                        farmName = "",
+                        elapsedDays = 0,
+                        milestoneDay = 0,
+                        type = MilestoneType.IRRIGATION,
+                        irrigationAdjustment = IrrigationAdjustment.FROST_PROTECTION,
+                        title = "❄️ Frost Warning for $cropTarget",
+                        message = "Low temperature expected (${weather.minTempC.toInt()}°C). Consider light evening irrigation to protect sensitive crops.",
+                        severity = AlertSeverity.WARNING
+                    )
+                )
+            }
+            if (weather.maxTempC >= 40.0) {
+                alerts.add(
+                    CropMilestoneAlert(
+                        notificationId = "weather_heat_$cropTarget",
+                        cropId = 0,
+                        cropName = cropTarget,
+                        farmName = "",
+                        elapsedDays = 0,
+                        milestoneDay = 0,
+                        type = MilestoneType.IRRIGATION,
+                        irrigationAdjustment = IrrigationAdjustment.NORMAL,
+                        title = "🌡 Heatwave Alert for $cropTarget",
+                        message = "High temperature expected (${weather.maxTempC.toInt()}°C). Check soil moisture and avoid midday spraying.",
+                        severity = AlertSeverity.WARNING
+                    )
+                )
+            }
+        }
         if (alerts.isEmpty()) return 0
 
         val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())

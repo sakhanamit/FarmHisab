@@ -58,7 +58,7 @@ fun LabourHubScreen(
     val strings = LocalAppStrings.current
     val selectedMonth by viewModel.selectedMonth.collectAsState()
     var subTab by remember { mutableIntStateOf(0) } // 0=Permanent Labour, 1=Farm Labour
-    var permanentSubTab by remember { mutableIntStateOf(0) } // 0=Attendance, 1=Hisab
+    var permanentSubTab by remember { mutableIntStateOf(0) } // 0=Attendance, 1=Hisab, 2=Crew
     var showAddWorkerDialog by remember { mutableStateOf(false) }
     var showGroupEntryDialog by remember { mutableStateOf(false) }
     var editingGroupEntry by remember { mutableStateOf<GroupLabourEntry?>(null) }
@@ -175,7 +175,7 @@ fun LabourHubScreen(
             }
 
             if (subTab == 0) {
-                // Inside Permanent Labour: Attendance | Hisab
+                // Inside Permanent Labour: Attendance | Hisab | Crew
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -185,7 +185,7 @@ fun LabourHubScreen(
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    listOf(strings.attendance, "Hisab").forEachIndexed { idx, title ->
+                    listOf(strings.attendance, "Hisab", strings.crew).forEachIndexed { idx, title ->
                         val active = permanentSubTab == idx
                         Surface(
                             modifier = Modifier
@@ -219,10 +219,16 @@ fun LabourHubScreen(
                             externalSearchQuery = searchQuery,
                             onSelectWorker = onSelectWorker
                         )
-                        else -> HisabScreen(
+                        1 -> HisabScreen(
                             viewModel = viewModel,
                             searchQuery = searchQuery,
                             onSelectWorker = onSelectWorker
+                        )
+                        else -> CrewScreen(
+                            viewModel = viewModel,
+                            externalSearchQuery = searchQuery,
+                            onSelectWorker = onSelectWorker,
+                            onAddWorker = { showAddWorkerDialog = true }
                         )
                     }
                 } else {

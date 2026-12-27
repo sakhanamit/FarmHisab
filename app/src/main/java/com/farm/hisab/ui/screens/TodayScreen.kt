@@ -851,7 +851,7 @@ private fun DailyWageWorkerCard(
 }
 
 @Composable
-private fun LogDailyWorkDialog(
+internal fun LogDailyWorkDialog(
     worker: Worker,
     initialLog: DailyLog?,
     defaultDate: String,
