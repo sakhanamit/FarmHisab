@@ -149,6 +149,9 @@ object BackupManager {
             logsArr.put(JSONObject().apply {
                 put("date", l.date); put("workerId", l.workerId); put("attendance", l.attendance)
                 put("advancePaid", l.advancePaid); put("overtimeHours", l.overtimeHours); put("notes", l.notes)
+                put("farmId", l.farmId ?: JSONObject.NULL)
+                put("activityType", l.activityType)
+                put("linkedTxId", l.linkedTxId ?: JSONObject.NULL)
             })
         }
         root.put("daily_logs", logsArr)
@@ -364,7 +367,19 @@ object BackupManager {
             root.optJSONArray("daily_logs")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    dao.saveLog(DailyLog(o.getString("date"), o.getInt("workerId"), o.getDouble("attendance"), o.optDouble("advancePaid", 0.0), o.optDouble("overtimeHours", 0.0), o.optString("notes")))
+                    dao.saveLog(
+                        DailyLog(
+                            date = o.getString("date"),
+                            workerId = o.getInt("workerId"),
+                            attendance = o.getDouble("attendance"),
+                            advancePaid = o.optDouble("advancePaid", 0.0),
+                            overtimeHours = o.optDouble("overtimeHours", 0.0),
+                            notes = o.optString("notes"),
+                            farmId = if (o.isNull("farmId")) null else o.optInt("farmId"),
+                            activityType = o.optString("activityType", ""),
+                            linkedTxId = if (o.isNull("linkedTxId")) null else o.optLong("linkedTxId")
+                        )
+                    )
                 }
             }
             root.optJSONArray("farm_plots")?.let { arr ->

@@ -13,8 +13,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CurrencyRupee
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,10 +53,14 @@ fun WorkerRegisterScreen(
     val selectedMonth by viewModel.selectedMonth.collectAsState()
     val monthlyLogs by viewModel.monthlyLogs.collectAsState()
     val summary by viewModel.selectedWorkerSummary.collectAsState()
+    val farms by viewModel.farms.collectAsState()
     val context = LocalContext.current
 
     var showMonthPicker by remember { mutableStateOf(false) }
     var advanceDialogTarget by remember { mutableStateOf<Pair<String, DailyLog?>?>(null) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showEditWorkerDialog by remember { mutableStateOf(false) }
+    var showDeleteWorkerDialog by remember { mutableStateOf(false) }
 
     val monthFormatter = remember { SimpleDateFormat("yyyy-MM", Locale.getDefault()) }
 
@@ -111,6 +119,42 @@ fun WorkerRegisterScreen(
                     }
                     IconButton(onClick = onOpenReport) {
                         Icon(Icons.Default.Assessment, contentDescription = "Worker Report", tint = ForestPrimary)
+                    }
+                    Box {
+                        IconButton(onClick = { showOverflowMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More Options", tint = SlateInk)
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            if (worker.phone.isNotBlank()) {
+                                DropdownMenuItem(
+                                    text = { Text("Call Worker") },
+                                    leadingIcon = { Icon(Icons.Default.Call, contentDescription = null, tint = ForestPrimary) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${worker.phone}")))
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Edit Worker") },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = SlateInk) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showEditWorkerDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Remove Worker", color = AbsentRed) },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = AbsentRed) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showDeleteWorkerDialog = true
+                                }
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CardSurface)
@@ -180,55 +224,75 @@ fun WorkerRegisterScreen(
             }
 
             items(daysInMonthList, key = { it.first }) { (fullDate, dayLabel, log) ->
+                val farmName = log?.farmId?.let { id -> farms.find { it.id == id }?.name?.let { normalizePlotName(it) } }
+                val metaText = remember(log, farmName) {
+                    listOfNotNull(
+                        log?.activityType?.takeIf { it.isNotBlank() },
+                        farmName
+                    ).joinToString(" • ")
+                }
                 LedgerCard {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = dayLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = SlateInk,
-                            modifier = Modifier.width(56.dp)
-                        )
-
-                        AttendanceSegmentedRow(
-                            attendance = log?.attendance,
-                            onSelect = { newAtt ->
-                                viewModel.saveLog(
-                                    date = fullDate,
-                                    workerId = worker.id,
-                                    attendance = newAtt,
-                                    advancePaid = log?.advancePaid ?: 0.0,
-                                    notes = log?.notes ?: ""
-                                )
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        val adv = log?.advancePaid ?: 0.0
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { advanceDialogTarget = fullDate to log },
-                            color = if (adv > 0) AmberTint else SubtleSurface
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Text(
+                                text = dayLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = SlateInk,
+                                modifier = Modifier.width(56.dp)
+                            )
+
+                            AttendanceSegmentedRow(
+                                attendance = log?.attendance,
+                                onSelect = { newAtt ->
+                                    viewModel.saveLog(
+                                        date = fullDate,
+                                        workerId = worker.id,
+                                        attendance = newAtt,
+                                        advancePaid = log?.advancePaid ?: 0.0,
+                                        notes = log?.notes ?: ""
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            val adv = log?.advancePaid ?: 0.0
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { advanceDialogTarget = fullDate to log },
+                                color = if (adv > 0) AmberTint else SubtleSurface
                             ) {
-                                Icon(Icons.Default.CurrencyRupee, contentDescription = null, tint = if (adv > 0) TemporaryOrange else MutedInk, modifier = Modifier.size(13.dp))
-                                Text(
-                                    text = if (adv > 0) "${adv.toInt()}" else "Adv",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (adv > 0) TemporaryOrange else MutedInk,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.CurrencyRupee, contentDescription = null, tint = if (adv > 0) TemporaryOrange else MutedInk, modifier = Modifier.size(13.dp))
+                                    Text(
+                                        text = if (adv > 0) "${adv.toInt()}" else "Adv",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (adv > 0) TemporaryOrange else MutedInk,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
+                        }
+                        if (metaText.isNotBlank()) {
+                            Text(
+                                text = metaText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ForestPrimary,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                     }
                 }
@@ -260,6 +324,43 @@ fun WorkerRegisterScreen(
                     notes = notes
                 )
                 advanceDialogTarget = null
+            }
+        )
+    }
+
+    if (showEditWorkerDialog) {
+        EditWorkerDialog(
+            worker = worker,
+            onDismiss = { showEditWorkerDialog = false },
+            onSave = { updated ->
+                viewModel.updateWorker(updated)
+                showEditWorkerDialog = false
+            }
+        )
+    }
+
+    if (showDeleteWorkerDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteWorkerDialog = false },
+            containerColor = CardSurface,
+            title = { Text("Remove Worker?", fontWeight = FontWeight.Bold) },
+            text = { Text("Remove ${worker.name} from active workers?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteWorker(worker)
+                        showDeleteWorkerDialog = false
+                        onBack()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AbsentRed)
+                ) {
+                    Text("Remove")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteWorkerDialog = false }) {
+                    Text("Cancel", color = MutedInk)
+                }
             }
         )
     }

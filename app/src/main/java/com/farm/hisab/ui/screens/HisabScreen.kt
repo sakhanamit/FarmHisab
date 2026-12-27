@@ -313,6 +313,7 @@ private fun PayCrewDialog(
     onDismiss: () -> Unit,
     onPay: (amount: Double, farmId: Int?, date: String, notes: String) -> Unit
 ) {
+    val isDaily = com.farm.hisab.isDailyWageWorker(summary.worker)
     var amountText by remember {
         mutableStateOf(summary.netPayable.coerceAtLeast(0.0).toInt().takeIf { it > 0 }?.toString() ?: "")
     }
@@ -335,23 +336,25 @@ private fun PayCrewDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Assign Wage Expense To:", style = MaterialTheme.typography.labelMedium, color = MutedInk)
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item {
-                        val strings = com.farm.hisab.LocalAppStrings.current
-                        FilterChip(
-                            selected = selectedFarmId == null,
-                            onClick = { selectedFarmId = null },
-                            label = { Text(strings.dailyBook) }
-                        )
-                    }
-                    items(farms.size) { idx ->
-                        val farm = farms[idx]
-                        FilterChip(
-                            selected = selectedFarmId == farm.id,
-                            onClick = { selectedFarmId = farm.id },
-                            label = { Text(farm.name) }
-                        )
+                if (isDaily) {
+                    Text("Assign Wage Expense To:", style = MaterialTheme.typography.labelMedium, color = MutedInk)
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            val strings = com.farm.hisab.LocalAppStrings.current
+                            FilterChip(
+                                selected = selectedFarmId == null,
+                                onClick = { selectedFarmId = null },
+                                label = { Text(strings.dailyBook) }
+                            )
+                        }
+                        items(farms.size) { idx ->
+                            val farm = farms[idx]
+                            FilterChip(
+                                selected = selectedFarmId == farm.id,
+                                onClick = { selectedFarmId = farm.id },
+                                label = { Text(farm.name) }
+                            )
+                        }
                     }
                 }
                 MiniCalendarDateField(value = date, onDateSelected = { date = it }, label = "Payment Date")

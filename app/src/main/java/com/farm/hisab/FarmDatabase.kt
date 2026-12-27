@@ -29,7 +29,10 @@ data class DailyLog(
     val attendance: Double,  // 1.0 = Full Day (P), 0.5 = Half Day (½), 0.0 = Absent (A)
     val advancePaid: Double = 0.0,
     val overtimeHours: Double = 0.0,
-    val notes: String = ""
+    val notes: String = "",
+    @ColumnInfo(name = "farm_id") val farmId: Int? = null,
+    @ColumnInfo(name = "activity_type") val activityType: String = "",
+    @ColumnInfo(name = "linked_tx_id") val linkedTxId: Long? = null
 )
 
 // 3. Multiple Farms / Khet
@@ -194,6 +197,12 @@ interface FarmDao {
     @Query("SELECT * FROM daily_logs WHERE date LIKE :yearMonth || '%'")
     fun getLogsForMonth(yearMonth: String): Flow<List<DailyLog>>
 
+    @Query("SELECT * FROM daily_logs WHERE date = :date AND workerId = :workerId LIMIT 1")
+    fun getLogForDateAndWorker(date: String, workerId: Int): DailyLog?
+
+    @Query("DELETE FROM daily_logs WHERE date = :date AND workerId = :workerId")
+    fun deleteLog(date: String, workerId: Int)
+
     @Query("SELECT * FROM daily_logs WHERE substr(date, 1, 7) IN (:yearMonths)")
     fun getLogsForMonths(yearMonths: List<String>): Flow<List<DailyLog>>
 
@@ -313,7 +322,7 @@ interface FarmDao {
         ContractDelivery::class,
         GroupLabourEntry::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class FarmDatabase : RoomDatabase() {
@@ -428,6 +437,14 @@ abstract class FarmDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addColumnIfMissing(db, "daily_logs", "farm_id", "INTEGER")
+                addColumnIfMissing(db, "daily_logs", "activity_type", "TEXT NOT NULL DEFAULT ''")
+                addColumnIfMissing(db, "daily_logs", "linked_tx_id", "INTEGER")
+            }
+        }
+
         fun getDatabase(context: Context): FarmDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -435,7 +452,15 @@ abstract class FarmDatabase : RoomDatabase() {
                     FarmDatabase::class.java,
                     "farm_hisab_db"
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8,
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
+                    )
                     .build()
                 INSTANCE = instance
                 instance
