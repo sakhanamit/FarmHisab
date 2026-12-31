@@ -1292,7 +1292,7 @@ fun CompactFarmPlotCard(
                 contentDescription = farm.name,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),
-                alpha = 0.34f
+                alpha = 0.58f
             )
             Box(
                 modifier = Modifier
@@ -1300,9 +1300,9 @@ fun CompactFarmPlotCard(
                     .background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color(0x88E2ECE7),
-                                0.55f to Color(0xB8CFDDD6),
-                                1.0f to Color(0xD8BACAC2)
+                                0.0f to Color(0x38E2ECE7),
+                                0.55f to Color(0x66D2E0D9),
+                                1.0f to Color(0x94BCCBC4)
                             )
                         )
                     )

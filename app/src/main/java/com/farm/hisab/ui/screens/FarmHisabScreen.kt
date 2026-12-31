@@ -6,8 +6,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -131,7 +133,7 @@ fun FarmHisabScreen(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FarmHisabScreenContent(
     transactions: List<FarmTransaction>,
@@ -177,6 +179,8 @@ fun FarmHisabScreenContent(
     var typeFilter by remember { mutableStateOf("ALL") } // ALL, INCOME, EXPENSE, PENDING
     var showAddFarmDialog by remember { mutableStateOf(false) }
     var deletingTx by remember { mutableStateOf<FarmTransaction?>(null) }
+    var actionTargetTx by remember { mutableStateOf<FarmTransaction?>(null) }
+    var editingTx by remember { mutableStateOf<FarmTransaction?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -471,38 +475,14 @@ fun FarmHisabScreenContent(
                                 else -> Triple("Pending Udhaar", AbsentTint, AbsentRed)
                             }
 
-                            val dismissState = rememberSwipeToDismissBoxState(
-                                confirmValueChange = { value ->
-                                    if (value == SwipeToDismissBoxValue.EndToStart) {
-                                        deletingTx = tx
-                                    }
-                                    false
-                                }
-                            )
-
-                            SwipeToDismissBox(
-                                state = dismissState,
-                                enableDismissFromStartToEnd = false,
-                                backgroundContent = {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .background(AbsentRed.copy(alpha = 0.14f))
-                                            .padding(end = 20.dp),
-                                        contentAlignment = Alignment.CenterEnd
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = AbsentRed)
-                                            Text("Delete", color = AbsentRed, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                        }
-                                    }
-                                }
+                            LedgerCard(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClick = { actionTargetTx = tx }
+                                    )
                             ) {
-                                LedgerCard {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -597,7 +577,6 @@ fun FarmHisabScreenContent(
                                         }
                                     }
                                 }
-                            }
                         }
                     }
                 }
@@ -689,6 +668,154 @@ fun FarmHisabScreenContent(
                 showAddFarmDialog = false
             }
         )
+    }
+
+    actionTargetTx?.let { tx ->
+        val isIncome = tx.type == "INCOME"
+        AlertDialog(
+            onDismissRequest = { actionTargetTx = null },
+            containerColor = CardSurface,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Text(
+                    text = tx.category,
+                    fontWeight = FontWeight.Bold,
+                    color = SlateInk
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "${com.farm.hisab.ui.components.formatDateDdMmYyyy(tx.date)} • ${if (isIncome) com.farm.hisab.ui.components.formatIncomeArrow(tx.totalAmount) else com.farm.hisab.ui.components.formatExpenseArrow(tx.totalAmount)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isIncome) PresentGreen else AbsentRed
+                    )
+                    if (tx.notes.isNotBlank()) {
+                        Text(tx.notes, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            editingTx = tx
+                            actionTargetTx = null
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, ForestPrimary),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Edit Entry", color = ForestPrimary, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = {
+                            deletingTx = tx
+                            actionTargetTx = null
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = AbsentRed, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Delete Entry", fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { actionTargetTx = null }) {
+                    Text("Close", color = MutedInk)
+                }
+            }
+        )
+    }
+
+    editingTx?.let { tx ->
+        var category by remember(tx.id) { mutableStateOf(tx.category) }
+        var amountText by remember(tx.id) {
+            mutableStateOf(if (tx.totalAmount % 1.0 == 0.0) tx.totalAmount.toInt().toString() else tx.totalAmount.toString())
+        }
+        var date by remember(tx.id) { mutableStateOf(tx.date) }
+        var isPaid by remember(tx.id) { mutableStateOf(tx.paymentStatus == "PAID") }
+        var selectedFarmId by remember(tx.id) { mutableStateOf(tx.farmId) }
+        var notes by remember(tx.id) { mutableStateOf(tx.notes) }
+
+        com.farm.hisab.ui.components.FarmCardFormDialog(
+            title = "Edit Entry",
+            subtitle = if (tx.type == "INCOME") strings.income else strings.expense,
+            titleColor = if (tx.type == "INCOME") PresentGreen else ForestPrimary,
+            onDismiss = { editingTx = null },
+            confirmText = "Update Entry",
+            confirmEnabled = category.isNotBlank() && (amountText.toDoubleOrNull() ?: -1.0) >= 0.0,
+            onConfirm = {
+                val amt = (amountText.toDoubleOrNull() ?: tx.totalAmount).coerceAtLeast(0.0)
+                onSaveTransactionWithAutoAccount(
+                    tx.copy(
+                        category = category.trim(),
+                        totalAmount = amt,
+                        paidAmount = if (isPaid || amt <= 0.0) amt else 0.0,
+                        paymentStatus = if (isPaid || amt <= 0.0) "PAID" else "PENDING",
+                        date = date.trim(),
+                        farmId = selectedFarmId,
+                        notes = notes.trim()
+                    ),
+                    null
+                )
+                editingTx = null
+            }
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = category,
+                    onValueChange = { category = it },
+                    label = { Text("Category / Item") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it },
+                    label = { Text("Amount (₹)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = isPaid, onClick = { isPaid = true }, label = { Text(strings.paid) })
+                    FilterChip(selected = !isPaid, onClick = { isPaid = false }, label = { Text("Pending / Udhaar") })
+                }
+                if (farms.isNotEmpty()) {
+                    Text("Farm Plot", style = MaterialTheme.typography.labelMedium, color = MutedInk)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            FilterChip(selected = selectedFarmId == null, onClick = { selectedFarmId = null }, label = { Text("General") })
+                        }
+                        items(farms) { farm ->
+                            FilterChip(
+                                selected = selectedFarmId == farm.id,
+                                onClick = { selectedFarmId = farm.id },
+                                label = { Text(com.farm.hisab.ui.components.normalizePlotName(farm.name)) }
+                            )
+                        }
+                    }
+                }
+                com.farm.hisab.ui.components.MiniCalendarDateField(
+                    value = date,
+                    onDateSelected = { date = it },
+                    label = "Date"
+                )
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Notes (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
     }
 
     if (deletingTx != null) {
