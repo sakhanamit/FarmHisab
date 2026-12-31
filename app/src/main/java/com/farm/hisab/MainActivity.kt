@@ -442,7 +442,7 @@ fun FarmHisabApp(
                             ) {
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(GridSpacing.lg),
+                                    shape = RoundedCornerShape(999.dp),
                                     color = GlassCardElevated,
                                     border = BorderStroke(1.dp, GlassBorder),
                                     shadowElevation = 12.dp
@@ -464,12 +464,12 @@ fun FarmHisabApp(
                                         tabs.forEach { (index, icon, label) ->
                                             val isSelected = selectedTab == index
                                             val pillBg = if (isSelected) ForestPrimary else Color.Transparent
-                                            val tint = if (isSelected) Color.White else MutedInk
+                                            val tint = if (isSelected) Color.White else SlateInk.copy(alpha = 0.72f)
                                             Column(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .height(48.dp)
-                                                    .clip(RoundedCornerShape(GridSpacing.cardRadius))
+                                                    .clip(RoundedCornerShape(999.dp))
                                                     .background(pillBg)
                                                     .clickable {
                                                         if (index == 2) {

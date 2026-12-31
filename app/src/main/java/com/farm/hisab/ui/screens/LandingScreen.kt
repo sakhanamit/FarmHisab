@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
@@ -466,17 +467,22 @@ fun LandingScreenContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .graphicsLayer {
-                                    scaleX = heroScale
-                                    scaleY = heroScale
-                                    shadowElevation = 16.dp.toPx()
-                                    shape = RoundedCornerShape(GridSpacing.cardRadius)
-                                    clip = true
-                                }
+                                .shadow(
+                                    elevation = 18.dp,
+                                    shape = RoundedCornerShape(22.dp),
+                                    ambientColor = Color(0xFF2D6A4F),
+                                    spotColor = Color(0xFF1E7B47)
+                                )
+                                .clip(RoundedCornerShape(22.dp))
                                 .background(
                                     Brush.linearGradient(
-                                        colors = listOf(Color(0xFF2D6A4F), Color(0xFF1B4332))
+                                        colors = listOf(Color(0xFF2D6A4F), Color(0xFF18422F))
                                     )
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = Color.White.copy(alpha = 0.28f),
+                                    shape = RoundedCornerShape(22.dp)
                                 )
                         ) {
                             // Subtle botanical leaf watermark on right
@@ -489,13 +495,13 @@ fun LandingScreenContent(
                                     moveTo(w * 0.96f, h * 0.08f)
                                     quadraticTo(w * 0.80f, h * 0.45f, w * 0.72f, h * 0.85f)
                                 }
-                                drawPath(stem, color = Color.White.copy(alpha = 0.08f), style = Stroke(width = 3f))
+                                drawPath(stem, color = Color.White.copy(alpha = 0.07f), style = Stroke(width = 3f))
                                 for (i in 0..4) {
                                     val t = i * 0.16f + 0.14f
                                     val cx = w * (0.92f - t * 0.22f)
                                     val cy = h * t
                                     drawOval(
-                                        color = Color.White.copy(alpha = 0.06f),
+                                        color = Color.White.copy(alpha = 0.05f),
                                         topLeft = Offset(cx - 28f, cy - 12f),
                                         size = Size(52f, 22f),
                                         style = Stroke(width = 2f)
@@ -504,19 +510,19 @@ fun LandingScreenContent(
                             }
 
                             Column(
-                                modifier = Modifier.padding(horizontal = GridSpacing.sm, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.Top
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = if (ownerName.isNotBlank()) "${strings.netFarmBalance} • $ownerName" else strings.netFarmBalance,
                                             fontSize = 12.sp,
-                                            color = Color.White.copy(alpha = 0.78f),
+                                            color = Color.White.copy(alpha = 0.82f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -530,64 +536,101 @@ fun LandingScreenContent(
                                             maxLines = 1
                                         )
                                     }
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = HarvestAmber
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(Color(0xFFC49A3A), Color(0xFFA07822))
+                                                )
+                                            )
+                                            .border(0.8.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                                            .padding(horizontal = 11.dp, vertical = 4.dp)
                                     ) {
                                         Text(
                                             text = activeBook,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF1E2922),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
                                             maxLines = 1,
                                             softWrap = false
                                         )
                                     }
                                 }
+
+                                val ratioTotal = (seasonIncome + seasonExpense).coerceAtLeast(1.0)
+                                val incomeRatio = (seasonIncome / ratioTotal).toFloat().coerceIn(0.08f, 1f)
+                                val expenseRatio = (seasonExpense / ratioTotal).toFloat().coerceIn(0.08f, 1f)
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(strings.income, fontSize = 12.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1)
+                                    Column(
+                                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(strings.income, fontSize = 12.sp, color = Color.White.copy(alpha = 0.80f), maxLines = 1)
                                         Text(
                                             text = com.farm.hisab.ui.components.formatIncomeArrow(seasonIncome),
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF95D5B2),
+                                            color = Color(0xFF95E6B8),
                                             maxLines = 1,
                                             softWrap = false
                                         )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(5.dp)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(Color.White.copy(alpha = 0.16f))
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(incomeRatio)
+                                                    .fillMaxHeight()
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(Color(0xFF74DC9F))
+                                            )
+                                        }
                                     }
                                     Box(
                                         modifier = Modifier
                                             .width(1.dp)
-                                            .height(28.dp)
-                                            .background(Color.White.copy(alpha = 0.22f))
+                                            .height(42.dp)
+                                            .background(Color.White.copy(alpha = 0.20f))
                                     )
-                                    Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                                        Text(strings.expense, fontSize = 12.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1)
+                                    Column(
+                                        modifier = Modifier.weight(1f).padding(start = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(strings.expense, fontSize = 12.sp, color = Color.White.copy(alpha = 0.80f), maxLines = 1)
                                         Text(
                                             text = com.farm.hisab.ui.components.formatExpenseArrow(seasonExpense),
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFFFB4A2),
+                                            color = Color(0xFFFFA894),
                                             maxLines = 1,
                                             softWrap = false
                                         )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(5.dp)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(Color.White.copy(alpha = 0.16f))
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(expenseRatio)
+                                                    .fillMaxHeight()
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(Color(0xFFE9806B))
+                                            )
+                                        }
                                     }
                                 }
-
-                                com.farm.hisab.ui.components.IncomeExpenseRatioBar(
-                                    income = seasonIncome,
-                                    expense = seasonExpense,
-                                    heightDp = 6,
-                                    incomeColor = Color(0xFF74C69D),
-                                    expenseColor = Color(0xFFE07A5F),
-                                    trackColor = Color.White.copy(alpha = 0.16f)
-                                )
                             }
                         }
                     } else {
@@ -754,69 +797,88 @@ fun LandingScreenContent(
             }
         }
 
-        // 2b. Compact Quick Actions Row (Add Yield & Log Labour)
+        // 2b. Glassmorphic Capsule Quick Actions (My Crops & Log Labour)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .shadow(4.dp, RoundedCornerShape(999.dp), ambientColor = ForestPrimary.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.08f))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFFE8F5ED), Color(0xFFD4EBDC))))
+                        .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(999.dp))
+                        .clickable { onOpenMyCrops() }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onOpenMyCrops() },
-                        color = ForestTint,
-                        border = BorderStroke(1.dp, ForestPrimary.copy(alpha = 0.24f)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFBFE3CC)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.Landscape, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.navMyCrops, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ForestPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Icon(Icons.Default.Landscape, contentDescription = null, tint = Color(0xFF1B4332), modifier = Modifier.size(17.dp))
                         }
+                        Text(strings.navMyCrops, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF18201B), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onNavigateTab(3) },
-                        color = AmberTint,
-                        border = BorderStroke(1.dp, HarvestAmber.copy(alpha = 0.35f)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .shadow(4.dp, RoundedCornerShape(999.dp), ambientColor = HarvestAmber.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.08f))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFFFBF1DE), Color(0xFFF4E0BC))))
+                        .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(999.dp))
+                        .clickable { onNavigateTab(3) }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFEED2A2)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.Group, contentDescription = null, tint = TemporaryOrange, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Log Labour", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TemporaryOrange, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Icon(Icons.Default.Group, contentDescription = null, tint = Color(0xFF8C5811), modifier = Modifier.size(17.dp))
                         }
+                        Text("Log Labour", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF18201B), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
 
-        // 2c. Dedicated Pending Alerts Card
+        // 2c. Golden-Amber Glass Pending Alerts Card
         if (pendingTransactions.isNotEmpty() || labourDueCount > 0) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = AmberTint,
-                    border = BorderStroke(1.dp, HarvestAmber.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = RoundedCornerShape(20.dp),
+                            ambientColor = Color(0xFFD9A648).copy(alpha = 0.35f),
+                            spotColor = Color(0xFFB88424).copy(alpha = 0.25f)
+                        )
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(Color(0xFFEDCB85), Color(0xFFE0B25E))
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -827,91 +889,104 @@ fun LandingScreenContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Default.Notifications, contentDescription = null, tint = TemporaryOrange, modifier = Modifier.size(18.dp))
-                                Text("Pending Alerts", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SlateInk)
+                                Icon(Icons.Default.Notifications, contentDescription = null, tint = Color(0xFF18201B), modifier = Modifier.size(18.dp))
+                                Text("Pending Alerts", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF18201B))
                             }
-                            com.farm.hisab.ui.components.StatusPillTag(
-                                text = "${pendingTransactions.size + labourDueCount} Due",
-                                bgColor = CardSurface,
-                                textColor = AbsentRed,
-                                borderColor = AbsentRed.copy(alpha = 0.35f)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color(0xFF9C7B38)
+                            ) {
+                                Text(
+                                    text = "${pendingTransactions.size + labourDueCount} Due",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
                         }
 
                         if (pendingTransactions.isNotEmpty()) {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = CardSurface,
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.85f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .clickable { onNavigateTab(1) }
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                         Text(
                                             text = "${pendingTransactions.size} Pending • $topPendingCategory",
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = SlateInk,
+                                            fontSize = 14.sp,
+                                            color = Color(0xFF18201B),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = "Tap to review in Khata",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MutedInk
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF4B473E)
                                         )
                                     }
-                                    Text(
-                                        text = "Review >",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TemporaryOrange
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(Brush.horizontalGradient(listOf(Color(0xFFC89333), Color(0xFFA6751E))))
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("Review >", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                                    }
                                 }
                             }
                         }
 
                         if (labourDueCount > 0) {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = CardSurface,
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.85f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .clickable { onNavigateTab(3) }
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                         Text(
                                             text = "$labourDueCount Labour ${if (labourDueCount == 1) "Due" else "Dues"} • ${com.farm.hisab.ui.components.formatInr(labourDueAmount)}",
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = SlateInk,
+                                            fontSize = 14.sp,
+                                            color = Color(0xFF18201B),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = "Tap to settle wages in Labour",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MutedInk
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF4B473E)
                                         )
                                     }
-                                    Text(
-                                        text = "Pay >",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = ForestPrimary
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(Brush.horizontalGradient(listOf(Color(0xFF2E7D4F), Color(0xFF1B4E33))))
+                                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("Pay >", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                                    }
                                 }
                             }
                         }
@@ -920,42 +995,54 @@ fun LandingScreenContent(
             }
         }
 
-        // 3. Home Shortcuts for Parties, Reports & Contracts (moved from Khata top tabs)
+        // 3. Glass Capsule Shortcuts for Parties & Reports
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onOpenParties() },
-                    color = SubtleSurface,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, CardBorder)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .shadow(4.dp, RoundedCornerShape(999.dp), ambientColor = Color.Black.copy(alpha = 0.06f), spotColor = Color.Black.copy(alpha = 0.06f))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xEEFFFFFF), Color(0xDCEEF2F0))))
+                        .border(1.dp, Color.White.copy(alpha = 0.90f), RoundedCornerShape(999.dp))
+                        .clickable { onOpenParties() }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Row(
-                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings.navParties, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier.size(30.dp).clip(CircleShape).background(Color(0xFFE3E8E6)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = Color(0xFF18201B), modifier = Modifier.size(16.dp))
+                        }
+                        Text(strings.navParties, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF18201B), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Surface(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onOpenReports() },
-                    color = SubtleSurface,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, CardBorder)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .shadow(4.dp, RoundedCornerShape(999.dp), ambientColor = Color.Black.copy(alpha = 0.06f), spotColor = Color.Black.copy(alpha = 0.06f))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xEEFFFFFF), Color(0xDCEEF2F0))))
+                        .border(1.dp, Color.White.copy(alpha = 0.90f), RoundedCornerShape(999.dp))
+                        .clickable { onOpenReports() }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Row(
-                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Assessment, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings.navReports, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier.size(30.dp).clip(CircleShape).background(Color(0xFFE3E8E6)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Assessment, contentDescription = null, tint = Color(0xFF18201B), modifier = Modifier.size(16.dp))
+                        }
+                        Text(strings.navReports, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF18201B), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

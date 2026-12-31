@@ -1278,19 +1278,21 @@ fun CompactFarmPlotCard(
     Surface(
         modifier = modifier
             .height(152.dp)
+            .shadow(4.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.08f))
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
-        color = CardSurface,
-        border = BorderStroke(1.5.dp, cropStyle.accentColor.copy(alpha = 0.72f)),
-        shadowElevation = 2.dp
+        color = Color(0xFFDDE6E1),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.85f)),
+        shadowElevation = 0.dp
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             androidx.compose.foundation.Image(
                 painter = androidx.compose.ui.res.painterResource(id = cropStyle.bgRes),
                 contentDescription = farm.name,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.34f
             )
             Box(
                 modifier = Modifier
@@ -1298,10 +1300,9 @@ fun CompactFarmPlotCard(
                     .background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color(0xB80F172A),
-                                0.45f to cropStyle.topOverlay.copy(alpha = 0.58f),
-                                0.72f to cropStyle.midOverlay,
-                                1.0f to cropStyle.bottomOverlay
+                                0.0f to Color(0x88E2ECE7),
+                                0.55f to Color(0xB8CFDDD6),
+                                1.0f to Color(0xD8BACAC2)
                             )
                         )
                     )
@@ -1309,7 +1310,7 @@ fun CompactFarmPlotCard(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(11.dp),
+                    .padding(10.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
@@ -1319,12 +1320,12 @@ fun CompactFarmPlotCard(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = Color(0xCC0F172A)
+                        color = Color(0xCC243038)
                     ) {
                         Text(
                             text = "#$index",
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                             maxLines = 1,
@@ -1338,65 +1339,50 @@ fun CompactFarmPlotCard(
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         text = normalizePlotName(farm.name),
-                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = Color(0xFF18201B),
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     Text(
                         text = metaLine,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFE2E8F0),
+                        fontSize = 12.sp,
+                        color = Color(0xFF334039),
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xA60F172A))
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xCC243038)
+                    ) {
                         Text(
                             text = if (isProfit) "Net Profit" else "Net Loss",
-                            fontSize = 9.sp,
-                            color = Color(0xFFCBD5E1),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
                             maxLines = 1
                         )
-                        Text(
-                            text = formatInrSigned(netProfit, isIncome = isProfit),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (isProfit) Color(0xFF86EFAC) else Color(0xFFFCA5A5),
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
                     }
-                    if (yieldQuintals > 0.0) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color(0xCCFFFFFF)
-                        ) {
-                            Text(
-                                text = "${String.format(Locale.US, "%.1f", yieldQuintals)} q",
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+                    Text(
+                        text = formatInrSigned(netProfit, isIncome = isProfit),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isProfit) Color(0xFF1B5E39) else Color(0xFF9F2D19),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
                 }
             }
         }
