@@ -83,7 +83,7 @@ fun LabourHubScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(CanvasBg)) {
+    Box(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Consistent Global Header: Labour title, Month Selector Pill, Search, Settings
             Row(

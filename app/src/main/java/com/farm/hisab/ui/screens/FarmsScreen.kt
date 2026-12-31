@@ -154,13 +154,13 @@ fun FarmsScreen(
         val primaryCrop = farmActiveCrops.firstOrNull()
 
         Scaffold(
-            containerColor = CanvasBg,
+            containerColor = Color.Transparent,
             contentWindowInsets = if (embeddedInTab) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
             topBar = {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(CanvasBg)
+                        .background(Color.Transparent)
                         .statusBarsPadding()
                         .padding(horizontal = 8.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1304,12 +1304,12 @@ fun FarmsListContent(
 
     // Main Farms List (Visual Farm Cards)
     Scaffold(
-        containerColor = CanvasBg,
+        containerColor = Color.Transparent,
         contentWindowInsets = if (embeddedInTab) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             if (!embeddedInTab) {
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = CanvasBg),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = SlateInk)

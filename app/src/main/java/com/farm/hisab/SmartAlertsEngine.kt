@@ -66,7 +66,41 @@ object SmartAlertsEngine {
             )
         }
 
-        // 2. Location-aware weather-condition advisory
+        // 2. Live Open-Meteo local weather alert (shown directly in Smart Notifications)
+        if (weather != null && weather.source == "OPEN_METEO") {
+            val minT = weather.minTempC.toInt()
+            val maxT = weather.maxTempC.toInt()
+            val rainMm = weather.rainMm.toInt()
+            val liveWeatherAlert = when {
+                weather.rainExpected -> SmartAlert(
+                    id = "live_weather_rain",
+                    title = "🌧 Rain Alert ($rainMm mm Expected)",
+                    message = "Local forecast shows $rainMm mm rain ($minT°–$maxT°C). Pause irrigation and spraying until skies clear.",
+                    severity = AlertSeverity.WARNING
+                )
+                weather.frostRisk -> SmartAlert(
+                    id = "live_weather_frost",
+                    title = "❄️ Frost Warning (Low $minT°C)",
+                    message = "Local forecast drops to $minT°C (high $maxT°C). Schedule light evening irrigation to protect sensitive crops.",
+                    severity = AlertSeverity.WARNING
+                )
+                weather.maxTempC >= 40.0 -> SmartAlert(
+                    id = "live_weather_heat",
+                    title = "🌡 Heatwave Alert (High $maxT°C)",
+                    message = "High temperature expected ($maxT°C, low $minT°C). Check soil moisture and avoid midday spraying.",
+                    severity = AlertSeverity.WARNING
+                )
+                else -> SmartAlert(
+                    id = "live_weather_today",
+                    title = "☀️ Local Weather: $minT°–$maxT°C",
+                    message = "Clear to light conditions near your farm (${rainMm} mm rain forecast). Good window for planned field work.",
+                    severity = AlertSeverity.INFO
+                )
+            }
+            alerts.add(0, liveWeatherAlert)
+        }
+
+        // 2b. Location-aware weather-condition advisory
         val seasonal = when (monthZeroBased) {
             Calendar.JUNE, Calendar.JULY, Calendar.AUGUST, Calendar.SEPTEMBER ->
                 SmartAlert(

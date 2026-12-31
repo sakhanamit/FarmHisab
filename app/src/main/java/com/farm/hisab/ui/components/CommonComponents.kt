@@ -2,8 +2,12 @@ package com.farm.hisab.ui.components
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,7 +25,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -63,22 +72,101 @@ fun shiftYearMonth(yearMonth: String, offset: Int): String {
 }
 
 @Composable
+fun AmbientGlassBackground(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val bg = CanvasBg
+    val greenGlow = AmbientGreenGlow
+    val amberGlow = AmbientAmberGlow
+    val tealGlow = AmbientTealGlow
+
+    Box(modifier = modifier.fillMaxSize().background(bg)) {
+        val orbModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    renderEffect = RenderEffect.createBlurEffect(
+                        90f,
+                        90f,
+                        Shader.TileMode.CLAMP
+                    ).asComposeRenderEffect()
+                }
+        } else {
+            Modifier.fillMaxSize()
+        }
+
+        Canvas(modifier = orbModifier) {
+            val w = size.width
+            val h = size.height
+
+            // Top-right soft forest-green ambient glow
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(greenGlow, Color.Transparent),
+                    center = Offset(w * 0.90f, h * 0.10f),
+                    radius = w * 0.68f
+                ),
+                radius = w * 0.68f,
+                center = Offset(w * 0.90f, h * 0.10f)
+            )
+            // Mid-left warm sunlit amber glow
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(amberGlow, Color.Transparent),
+                    center = Offset(w * 0.08f, h * 0.44f),
+                    radius = w * 0.58f
+                ),
+                radius = w * 0.58f,
+                center = Offset(w * 0.08f, h * 0.44f)
+            )
+            // Bottom-center muted sage/teal glow behind floating nav bar
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(tealGlow, Color.Transparent),
+                    center = Offset(w * 0.58f, h * 0.88f),
+                    radius = w * 0.62f
+                ),
+                radius = w * 0.62f,
+                center = Offset(w * 0.58f, h * 0.88f)
+            )
+        }
+
+        content()
+    }
+}
+
+@Composable
 fun LedgerCard(
     modifier: Modifier = Modifier,
     containerColor: Color = CardSurface,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val defaultCard = CardSurface
+    val resolvedColor = if (containerColor == defaultCard) GlassCardSurface else containerColor
+    val shape = RoundedCornerShape(GridSpacing.cardRadius)
+    val glassBorderBrush = Brush.linearGradient(
+        colors = listOf(GlassBorder, CardBorder.copy(alpha = 0.55f))
+    )
+    val baseModifier = modifier
+        .fillMaxWidth()
+        .shadow(
+            elevation = 8.dp,
+            shape = shape,
+            ambientColor = ForestPrimary.copy(alpha = 0.08f),
+            spotColor = Color.Black.copy(alpha = 0.06f)
+        )
     val cardModifier = if (onClick != null) {
-        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)
+        baseModifier.clip(shape).clickable(onClick = onClick)
     } else {
-        modifier.fillMaxWidth()
+        baseModifier
     }
     Surface(
         modifier = cardModifier,
-        shape = RoundedCornerShape(20.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, CardBorder),
+        shape = shape,
+        color = resolvedColor,
+        border = BorderStroke(1.dp, glassBorderBrush),
         shadowElevation = 0.dp
     ) {
         Column(content = content)

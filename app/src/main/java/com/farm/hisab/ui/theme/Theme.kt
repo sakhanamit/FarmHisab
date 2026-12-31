@@ -12,16 +12,45 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 val LocalIsDarkTheme = compositionLocalOf { false }
 
-// Synced with Figma "FarmHisab Tokens" & "FarmHisab Dark Tokens"
+// Strict 8-Point Grid Spacing System
+object GridSpacing {
+    val xs = 8.dp
+    val sm = 16.dp
+    val md = 24.dp
+    val lg = 32.dp
+    val cardRadius = 24.dp
+    val tileRadius = 16.dp
+}
+
+// Synced with Figma "FarmHisab Tokens" & "FarmHisab Dark Tokens" + Glassmorphism tokens
 val CanvasBg: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF0F141A) else Color(0xFFFAF7F2)
 
 val CardSurface: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF18202A) else Color(0xFFFFFFFF)
+
+val GlassCardSurface: Color
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0xB818222E) else Color(0xBAFFFFFF)
+
+val GlassCardElevated: Color
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0xCC1E2936) else Color(0xD9FFFFFF)
+
+val GlassBorder: Color
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0x28FFFFFF) else Color(0xE0FFFFFF)
+
+val AmbientGreenGlow: Color
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0x2E52B788) else Color(0x28235D3A)
+
+val AmbientAmberGlow: Color
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0x22F5B841) else Color(0x22D99B26)
+
+val AmbientTealGlow: Color
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0x1E2DD4BF) else Color(0x1C1E7B47)
 
 val CardBorder: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF2C3847) else Color(0xFFE6DFD2)
@@ -101,39 +130,93 @@ private val EditorialColorScheme = lightColorScheme(
     onErrorContainer = Color(0xFFC85A32)
 )
 
+// Strictly 4 font sizes across the entire design system:
+// 1. Hero KPI: 32.sp   2. Heading: 20.sp   3. Body/Item: 15.sp   4. Caption/Pill: 12.sp
 private val EditorialTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.8).sp
+    ),
+    displayMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.8).sp
+    ),
+    displaySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.6).sp
+    ),
     headlineLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
-        lineHeight = 38.sp,
+        lineHeight = 40.sp,
         letterSpacing = (-0.8).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.5).sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 19.sp,
-        lineHeight = 25.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 28.sp,
         letterSpacing = (-0.2).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
-        lineHeight = 21.sp
+        lineHeight = 22.sp
+    ),
+    titleSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        lineHeight = 22.sp
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 22.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontSize = 15.sp,
+        lineHeight = 22.sp
+    ),
+    bodySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
+    ),
+    labelLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -143,9 +226,9 @@ private val EditorialTypography = Typography(
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         letterSpacing = 0.2.sp
     )
 )

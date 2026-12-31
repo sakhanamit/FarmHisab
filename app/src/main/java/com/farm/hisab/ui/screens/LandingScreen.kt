@@ -10,7 +10,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.*
 import androidx.compose.ui.draw.shadow
@@ -103,8 +108,19 @@ fun LandingScreen(
     }
     val lastBackupTime = remember { BackupManager.getLastBackupTime(context) }
     val currentLang = LanguagePrefs.getLanguage(context)
+    var localWeather by remember { mutableStateOf(WeatherForecastService.getCachedForecast(context)) }
+    var isRefreshingWeather by remember { mutableStateOf(false) }
+    val weatherScope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        isRefreshingWeather = true
+        val fetched = withContext(Dispatchers.IO) {
+            runCatching { WeatherForecastService.fetchLocalForecast(context, forceRefresh = false) }.getOrNull()
+        }
+        if (fetched != null) localWeather = fetched
+        isRefreshingWeather = false
+    }
     var dismissedAlertIds by remember { mutableStateOf(FarmBookPrefs.getDismissedAlertIds(context)) }
-    val allSmartAlerts = remember(activeCrops, farms, transactions, lastBackupTime, strings, currentLang) {
+    val allSmartAlerts = remember(activeCrops, farms, transactions, lastBackupTime, strings, currentLang, localWeather) {
         SmartAlertsEngine.generateAlerts(
             crops = activeCrops.map { it.crop },
             farms = farms,
@@ -112,7 +128,7 @@ fun LandingScreen(
             lastBackupTime = lastBackupTime,
             locationEnabled = FarmBookPrefs.isLocationAdvisoriesEnabled(context),
             language = currentLang,
-            weather = WeatherForecastService.getCachedForecast(context)
+            weather = localWeather
         )
     }
     val smartAlerts = remember(allSmartAlerts, dismissedAlertIds) {
@@ -147,6 +163,18 @@ fun LandingScreen(
         labourDueAmount = labourDueAmount,
         smartAlerts = smartAlerts,
         allSmartAlerts = allSmartAlerts,
+        weather = localWeather,
+        isRefreshingWeather = isRefreshingWeather,
+        onRefreshWeather = {
+            weatherScope.launch {
+                isRefreshingWeather = true
+                val fetched = withContext(Dispatchers.IO) {
+                    runCatching { WeatherForecastService.fetchLocalForecast(context, forceRefresh = true) }.getOrNull()
+                }
+                if (fetched != null) localWeather = fetched
+                isRefreshingWeather = false
+            }
+        },
         onDismissAlert = { id -> dismissedAlertIds = FarmBookPrefs.dismissAlert(context, id) },
         onRestoreAllAlerts = { dismissedAlertIds = FarmBookPrefs.clearDismissedAlerts(context) },
         onMarkAlertDone = { alert ->
@@ -208,6 +236,9 @@ fun LandingScreenContent(
     labourDueAmount: Double = 0.0,
     smartAlerts: List<SmartAlert> = emptyList(),
     allSmartAlerts: List<SmartAlert> = emptyList(),
+    weather: LocalWeatherForecast? = null,
+    isRefreshingWeather: Boolean = false,
+    onRefreshWeather: () -> Unit = {},
     onDismissAlert: (String) -> Unit = {},
     onRestoreAllAlerts: () -> Unit = {},
     onMarkAlertDone: (SmartAlert) -> Unit = {},
@@ -273,7 +304,7 @@ fun LandingScreenContent(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CanvasBg)
+            .background(Color.Transparent)
             .statusBarsPadding()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -422,133 +453,303 @@ fun LandingScreenContent(
             }
         }
 
-        // 2. Deep Olive-Forest Net Balance Hero Card with Leaf Watermark (matching Option 1)
+        // 2. Swipeable Hero Pager: Page 0 = Net Farm Balance | Page 1 = Current Location Weather
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        scaleX = heroScale
-                        scaleY = heroScale
-                        shadowElevation = 16.dp.toPx()
-                        shape = RoundedCornerShape(22.dp)
-                        clip = true
-                    }
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFF2D6A4F), Color(0xFF1B4332))
-                        )
-                    )
-            ) {
-                // Subtle botanical leaf watermark on right
-                Canvas(
-                    modifier = Modifier
-                        .matchParentSize()
-                ) {
-                    val w = size.width
-                    val h = size.height
-                    val stem = Path().apply {
-                        moveTo(w * 0.96f, h * 0.08f)
-                        quadraticTo(w * 0.80f, h * 0.45f, w * 0.72f, h * 0.85f)
-                    }
-                    drawPath(stem, color = Color.White.copy(alpha = 0.08f), style = Stroke(width = 3f))
-                    for (i in 0..4) {
-                        val t = i * 0.16f + 0.14f
-                        val cx = w * (0.92f - t * 0.22f)
-                        val cy = h * t
-                        drawOval(
-                            color = Color.White.copy(alpha = 0.06f),
-                            topLeft = Offset(cx - 28f, cy - 12f),
-                            size = Size(52f, 22f),
-                            style = Stroke(width = 2f)
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (ownerName.isNotBlank()) "${strings.netFarmBalance} • $ownerName" else strings.netFarmBalance,
-                                fontSize = 11.sp,
-                                color = Color.White.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = com.farm.hisab.ui.components.formatInr(seasonProfit),
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.6).sp,
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = HarvestAmber
+            val heroPagerState = rememberPagerState(pageCount = { 2 })
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalPager(
+                    state = heroPagerState,
+                    pageSpacing = 12.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) { page ->
+                    if (page == 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = heroScale
+                                    scaleY = heroScale
+                                    shadowElevation = 16.dp.toPx()
+                                    shape = RoundedCornerShape(GridSpacing.cardRadius)
+                                    clip = true
+                                }
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(Color(0xFF2D6A4F), Color(0xFF1B4332))
+                                    )
+                                )
                         ) {
-                            Text(
-                                text = activeBook,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E2922),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+                            // Subtle botanical leaf watermark on right
+                            Canvas(
+                                modifier = Modifier.matchParentSize()
+                            ) {
+                                val w = size.width
+                                val h = size.height
+                                val stem = Path().apply {
+                                    moveTo(w * 0.96f, h * 0.08f)
+                                    quadraticTo(w * 0.80f, h * 0.45f, w * 0.72f, h * 0.85f)
+                                }
+                                drawPath(stem, color = Color.White.copy(alpha = 0.08f), style = Stroke(width = 3f))
+                                for (i in 0..4) {
+                                    val t = i * 0.16f + 0.14f
+                                    val cx = w * (0.92f - t * 0.22f)
+                                    val cy = h * t
+                                    drawOval(
+                                        color = Color.White.copy(alpha = 0.06f),
+                                        topLeft = Offset(cx - 28f, cy - 12f),
+                                        size = Size(52f, 22f),
+                                        style = Stroke(width = 2f)
+                                    )
+                                }
+                            }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(strings.income, fontSize = 11.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1)
-                            Text(
-                                text = com.farm.hisab.ui.components.formatIncomeArrow(seasonIncome),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF95D5B2),
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = GridSpacing.sm, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (ownerName.isNotBlank()) "${strings.netFarmBalance} • $ownerName" else strings.netFarmBalance,
+                                            fontSize = 12.sp,
+                                            color = Color.White.copy(alpha = 0.78f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = com.farm.hisab.ui.components.formatInr(seasonProfit),
+                                            fontSize = 32.sp,
+                                            lineHeight = 36.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = (-0.6).sp,
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = HarvestAmber
+                                    ) {
+                                        Text(
+                                            text = activeBook,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF1E2922),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(strings.income, fontSize = 12.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1)
+                                        Text(
+                                            text = com.farm.hisab.ui.components.formatIncomeArrow(seasonIncome),
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF95D5B2),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(28.dp)
+                                            .background(Color.White.copy(alpha = 0.22f))
+                                    )
+                                    Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                                        Text(strings.expense, fontSize = 12.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1)
+                                        Text(
+                                            text = com.farm.hisab.ui.components.formatExpenseArrow(seasonExpense),
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFFFB4A2),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+
+                                com.farm.hisab.ui.components.IncomeExpenseRatioBar(
+                                    income = seasonIncome,
+                                    expense = seasonExpense,
+                                    heightDp = 6,
+                                    incomeColor = Color(0xFF74C69D),
+                                    expenseColor = Color(0xFFE07A5F),
+                                    trackColor = Color.White.copy(alpha = 0.16f)
+                                )
+                            }
+                        }
+                    } else {
+                        // Page 1: Local Current Weather Card
+                        val isLive = weather?.source == "OPEN_METEO"
+                        val minT = weather?.minTempC?.toInt()
+                        val maxT = weather?.maxTempC?.toInt()
+                        val rainMm = weather?.rainMm?.toInt() ?: 0
+                        val weatherEmoji = when {
+                            weather?.rainExpected == true -> "🌧"
+                            weather?.frostRisk == true -> "❄️"
+                            (weather?.maxTempC ?: 0.0) >= 40.0 -> "🌡"
+                            else -> "🌤"
+                        }
+                        val conditionLabel = when {
+                            weather == null -> "Tap refresh to fetch weather"
+                            weather.rainExpected -> "Rain Expected • Pause Irrigation"
+                            weather.frostRisk -> "Frost Risk • Evening Watering"
+                            weather.maxTempC >= 40.0 -> "Heatwave • Check Soil Moisture"
+                            isLive -> "Clear / Mild • Good for Field Work"
+                            else -> "Seasonal Estimate • Enable Location"
                         }
                         Box(
                             modifier = Modifier
-                                .width(1.dp)
-                                .height(28.dp)
-                                .background(Color.White.copy(alpha = 0.22f))
-                        )
-                        Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(strings.expense, fontSize = 11.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1)
-                            Text(
-                                text = com.farm.hisab.ui.components.formatExpenseArrow(seasonExpense),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFFFB4A2),
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    shadowElevation = 16.dp.toPx()
+                                    shape = RoundedCornerShape(GridSpacing.cardRadius)
+                                    clip = true
+                                }
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(Color(0xFF1F4E5F), Color(0xFF173742))
+                                    )
+                                )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = GridSpacing.sm, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isLive) "Local Weather • Live" else "Local Weather • Forecast",
+                                            fontSize = 12.sp,
+                                            color = Color.White.copy(alpha = 0.80f),
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = if (minT != null && maxT != null) "$weatherEmoji $minT°–$maxT°C" else "$weatherEmoji --°C",
+                                            fontSize = 32.sp,
+                                            lineHeight = 36.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Surface(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable(enabled = !isRefreshingWeather) { onRefreshWeather() },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = Color.White.copy(alpha = 0.18f)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Refresh,
+                                                contentDescription = "Refresh Weather",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = if (isRefreshingWeather) "..." else "Refresh",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = Color.White.copy(alpha = 0.16f)
+                                    ) {
+                                        Text(
+                                            text = "💧 Rain: $rainMm mm",
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color.White
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (weather?.rainExpected == true || weather?.frostRisk == true || (weather?.maxTempC ?: 0.0) >= 40.0) {
+                                            HarvestAmber
+                                        } else {
+                                            Color(0xFF52B788).copy(alpha = 0.35f)
+                                        }
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                weather?.frostRisk == true -> "Frost Watch"
+                                                weather?.rainExpected == true -> "Rain Alert"
+                                                (weather?.maxTempC ?: 0.0) >= 40.0 -> "Heat Alert"
+                                                else -> "Field Ready"
+                                            },
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (weather?.rainExpected == true || weather?.frostRisk == true || (weather?.maxTempC ?: 0.0) >= 40.0) {
+                                                Color(0xFF1E2922)
+                                            } else {
+                                                Color.White
+                                            }
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = conditionLabel,
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
+                }
 
-                    com.farm.hisab.ui.components.IncomeExpenseRatioBar(
-                        income = seasonIncome,
-                        expense = seasonExpense,
-                        heightDp = 6,
-                        incomeColor = Color(0xFF74C69D),
-                        expenseColor = Color(0xFFE07A5F),
-                        trackColor = Color.White.copy(alpha = 0.16f)
-                    )
+                // Subtle swipe indicator dots (Balance | Weather)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(2) { idx ->
+                        val active = heroPagerState.currentPage == idx
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 4.dp)
+                                .height(6.dp)
+                                .width(if (active) 18.dp else 6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) ForestPrimary else ForestPrimary.copy(alpha = 0.28f))
+                        )
+                    }
                 }
             }
         }

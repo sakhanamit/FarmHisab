@@ -4,12 +4,12 @@
 
 **Complete offline-first Android ledger for farm income, expenses, crops, contracts, party khata, and labour payroll.**
 
-[![Release](https://img.shields.io/badge/Release-v4.6-235D3A?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.6)
+[![Release](https://img.shields.io/badge/Release-v4.7-235D3A?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.7)
 [![Platform](https://img.shields.io/badge/Android-API%2026%2B-0F766E?style=flat-square&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-2E7D4F?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Room](https://img.shields.io/badge/Database-Room%20SQLite-D99B26?style=flat-square)](https://developer.android.com/training/data-storage/room)
 
-[**Download v4.6 APK (5.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
+[**Download v4.7 APK (5.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
 
 </div>
 
@@ -18,6 +18,16 @@
 ## Your Data Stays With You
 
 **FarmHisab** works 100% offline with Room SQLite — no account or login required. Use it in your farm or village without internet. Internet is only needed when you choose Google Drive backup or check for app updates.
+
+---
+
+## What's New in v4.7
+
+- **Layered Glassmorphic UI & Ambient Background Lighting**: Added `AmbientGlassBackground` with diffused radial forest-green, sunlit amber, and sage/teal ambient glow orbs (with native Android 12+ `RenderEffect` blur softening and graceful fallback on Android 8–11). Upgraded `LedgerCard` surfaces to translucent frosted glass with hairline specular borders and soft floating shadows.
+- **Strict 8-Point Grid & 4-Font-Size Typography**: Added `GridSpacing` (`8 / 16 / 24 / 32dp`, `24dp` card radius, `16dp` tile radius) and restricted Material typography across the design system to strictly 4 font sizes (**`32sp`** Hero KPI, **`20sp`** Heading, **`15sp`** Body/Item, **`12sp`** Caption/Pill).
+- **Floating Glass Capsule Bottom Navigation**: Replaced the flat bottom bar with a detached `32dp` frosted-glass pill hovering above the bottom edge with a solid forest-green active tab capsule across **Home, Khata, Farms, and Labour**.
+- **Swipeable Home Hero Card (Balance | Live Weather)**: Turned the Home hero card into a 2-page `HorizontalPager` with indicator dots — swipe between **Net Farm Balance** and **Local Weather • Live** (Open-Meteo temperature range, rain mm, `Field Ready / Rain / Frost / Heat` badge, and 1-tap **Refresh**).
+- **Live Weather in Smart Notifications**: Automatically fetches and updates local weather on Home load and surfaces live weather alerts (`Rain Alert`, `Frost Warning`, `Heatwave Alert`, or `Local Weather: min°–max°C`) right at the top of the **Smart Notifications** dialog.
 
 ---
 

@@ -1,4 +1,11 @@
-# FarmHisab v4.6 Release Notes
+# FarmHisab v4.7 Release Notes
+
+## What's New in v4.7
+- **Layered Glassmorphic UI & Ambient Background Lighting**: Introduced `AmbientGlassBackground` with soft radial forest-green, sunlit amber, and teal glow orbs (using Android 12+ `RenderEffect` blur softening with translucent fallback on Android 8–11) and upgraded `LedgerCard` to frosted translucent glass with specular gradient borders.
+- **Strict 8-Point Grid & 4-Font-Size System**: Added `GridSpacing` (`8 / 16 / 24 / 32dp`, `24dp` card radius, `16dp` tile radius) and standardized typography to strictly **4 sizes** (`32sp` Hero KPI, `20sp` Heading, `15sp` Body/Item, `12sp` Caption/Pill).
+- **Floating Frosted-Glass Bottom Navigation**: Detached `32dp` capsule bottom navigation bar with a solid forest-green active tab pill across **Home, Khata, Farms, and Labour**, flowing seamlessly over transparent tab canvases.
+- **Swipeable Home Hero Card (`Balance | Local Weather`)**: Converted the Home hero card into a 2-page `HorizontalPager` with indicator dots showing **Net Farm Balance** on page 1 and **Local Weather • Live** (Open-Meteo temp range, rain mm, status pill, and **Refresh** button) on page 2.
+- **Live Weather in Smart Notifications**: Fetches/caches Open-Meteo local weather on Home load and surfaces a live weather card right at the top of the **Smart Notifications** dialog.
 
 ## What's New in v4.6
 - **Permanent Labour & Farm Labour Split + Crew Sub-Tab (`MIGRATION_9_10`, Room v10)**: Split the **Labour** hub into **`Permanent Labour`** (**`Attendance | Hisab | Crew`**) and **`Farm Labour`** (daily group/gang-leader wages), linking daily wage worker logs directly to farm plots.

@@ -47,7 +47,7 @@ fun LedgerHubScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(CanvasBg)
+            .background(Color.Transparent)
             .statusBarsPadding()
     ) {
         Row(

@@ -26,6 +26,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -427,81 +428,87 @@ fun FarmHisabApp(
                         }
                     }
                 }
-                Scaffold(
-                    containerColor = CanvasBg,
-                    topBar = {},
-                    bottomBar = {
-                        Surface(
-                            color = CardSurface.copy(alpha = 0.98f),
-                            shadowElevation = 0.dp
-                        ) {
-                            Column(modifier = Modifier.navigationBarsPadding()) {
-                                HorizontalDivider(color = CardBorder, thickness = 0.5.dp)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(60.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                com.farm.hisab.ui.components.AmbientGlassBackground {
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        topBar = {},
+                        bottomBar = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = GridSpacing.sm, vertical = GridSpacing.xs),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(GridSpacing.lg),
+                                    color = GlassCardElevated,
+                                    border = BorderStroke(1.dp, GlassBorder),
+                                    shadowElevation = 12.dp
                                 ) {
-                                    val tabs = listOf(
-                                        Triple(0, Icons.Rounded.Home, strings.navHome),
-                                        Triple(1, Icons.AutoMirrored.Rounded.ReceiptLong, strings.navKhata),
-                                        Triple(2, Icons.Rounded.Landscape, strings.navMyFarms),
-                                        Triple(3, Icons.Rounded.Groups, strings.navLabour)
-                                    )
-                                    tabs.forEach { (index, icon, label) ->
-                                        val isSelected = selectedTab == index
-                                        val tint = if (isSelected) ForestPrimary else MutedInk
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                                .clickable {
-                                                    if (index == 2) {
-                                                        selectedFarmLedgerId = null
-                                                        farmsResetNonce++
-                                                    }
-                                                    viewModel.setCurrentTab(index)
-                                                },
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center
-                                        ) {
-                                            Box(
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(64.dp)
+                                            .padding(horizontal = GridSpacing.xs),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        val tabs = listOf(
+                                            Triple(0, Icons.Rounded.Home, strings.navHome),
+                                            Triple(1, Icons.AutoMirrored.Rounded.ReceiptLong, strings.navKhata),
+                                            Triple(2, Icons.Rounded.Landscape, strings.navMyFarms),
+                                            Triple(3, Icons.Rounded.Groups, strings.navLabour)
+                                        )
+                                        tabs.forEach { (index, icon, label) ->
+                                            val isSelected = selectedTab == index
+                                            val pillBg = if (isSelected) ForestPrimary else Color.Transparent
+                                            val tint = if (isSelected) Color.White else MutedInk
+                                            Column(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(if (isSelected) ForestTint else Color.Transparent)
-                                                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                                                contentAlignment = Alignment.Center
+                                                    .weight(1f)
+                                                    .height(48.dp)
+                                                    .clip(RoundedCornerShape(GridSpacing.cardRadius))
+                                                    .background(pillBg)
+                                                    .clickable {
+                                                        if (index == 2) {
+                                                            selectedFarmLedgerId = null
+                                                            farmsResetNonce++
+                                                        }
+                                                        viewModel.setCurrentTab(index)
+                                                    },
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center
                                             ) {
                                                 Icon(
                                                     imageVector = icon,
                                                     contentDescription = label,
                                                     tint = tint,
-                                                    modifier = Modifier.size(22.dp)
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = label,
+                                                    color = tint,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    softWrap = false
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                text = label,
-                                                color = tint,
-                                                fontSize = 11.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(CanvasBg)
-                            .padding(bottom = innerPadding.calculateBottomPadding())
-                    ) {
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Transparent)
+                                .padding(bottom = innerPadding.calculateBottomPadding())
+                        ) {
                         AnimatedContent(
                             targetState = selectedTab,
                             transitionSpec = {
@@ -580,6 +587,7 @@ fun FarmHisabApp(
                             }
                         }
                     }
+                }
                 }
             }
                 }
