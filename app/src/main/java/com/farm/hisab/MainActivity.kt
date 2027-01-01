@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.farm.hisab.ui.components.AddWorkerDialog
 import com.farm.hisab.ui.screens.*
@@ -136,6 +139,34 @@ fun FarmHisabApp(
     var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
     var reminderEnabled by remember { mutableStateOf(ReminderScheduler.isEnabled(context)) }
     var promptedWeatherPerms by rememberSaveable { mutableStateOf(FarmBookPrefs.hasPromptedWeatherPerms(context)) }
+
+    var appLockEnabled by remember { mutableStateOf(AppLockManager.isLockEnabled(context)) }
+    val biometricAvailable = remember { AppLockManager.canUseBiometric(context) }
+    var biometricEnabled by remember { mutableStateOf(AppLockManager.isBiometricEnabled(context)) }
+    var isAppLocked by remember { mutableStateOf(AppLockManager.isLockEnabled(context)) }
+    var pinDialogMode by remember { mutableStateOf<PinDialogMode?>(null) }
+    var pendingWelcomeDecrypt by remember { mutableStateOf<Pair<java.io.File, String?>?>(null) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, appLockEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (appLockEnabled) {
+                        AppLockManager.recordBackgroundTimestamp(context)
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    if (appLockEnabled && AppLockManager.shouldRelockOnForeground(context)) {
+                        isAppLocked = true
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val weatherPermissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -274,16 +305,23 @@ fun FarmHisabApp(
                     detectedBackups = detectedBackups,
                     onRestoreDetectedBackup = { detected ->
                         appScope.launch(Dispatchers.IO) {
-                            val ok = BackupManager.restoreFromFile(context, detected.file)
+                            val outcome = BackupManager.restoreFromFileWithOutcome(context, detected.file)
                             withContext(Dispatchers.Main) {
-                                Toast.makeText(
-                                    context,
-                                    if (ok) "Restored ${detected.name}!" else "Could not restore backup file",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                                if (ok) {
-                                    FarmBookPrefs.setOnboardingCompleted(context, true)
-                                    currentScreen = "MAIN"
+                                when (outcome) {
+                                    is BackupRestoreOutcome.Success -> {
+                                        Toast.makeText(context, "Restored ${detected.name}!", Toast.LENGTH_LONG).show()
+                                        FarmBookPrefs.setOnboardingCompleted(context, true)
+                                        currentScreen = "MAIN"
+                                    }
+                                    is BackupRestoreOutcome.PasswordRequired -> {
+                                        pendingWelcomeDecrypt = detected.file to null
+                                    }
+                                    is BackupRestoreOutcome.InvalidPassword -> {
+                                        pendingWelcomeDecrypt = detected.file to "Incorrect backup password"
+                                    }
+                                    is BackupRestoreOutcome.InvalidFormat -> {
+                                        Toast.makeText(context, "Could not restore backup file", Toast.LENGTH_LONG).show()
+                                    }
                                 }
                             }
                         }
@@ -672,6 +710,9 @@ fun FarmHisabApp(
                             currentLanguage = currentLanguage,
                             themeMode = themeMode,
                             reminderEnabled = reminderEnabled,
+                            appLockEnabled = appLockEnabled,
+                            biometricEnabled = biometricEnabled,
+                            biometricAvailable = biometricAvailable,
                             onBack = { showSettingsCard = false },
                             onCycleTheme = {
                                 val next = when (themeMode) {
@@ -689,11 +730,78 @@ fun FarmHisabApp(
                                 ReminderScheduler.setEnabled(context, next)
                                 if (next) requestNotificationPermissionIfNeeded()
                             },
+                            onToggleAppLock = { wantEnabled ->
+                                pinDialogMode = if (wantEnabled) PinDialogMode.SET else PinDialogMode.DISABLE
+                            },
+                            onToggleBiometric = { wantEnabled ->
+                                if (wantEnabled && !biometricAvailable) {
+                                    Toast.makeText(context, "Biometric unlock unavailable on this device", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    biometricEnabled = wantEnabled
+                                    AppLockManager.setBiometricEnabled(context, wantEnabled)
+                                }
+                            },
+                            onChangePin = { pinDialogMode = PinDialogMode.CHANGE },
                             onCheckUpdate = { showUpdateDialog = true }
                         )
                     }
                 }
             }
+        }
+
+        pinDialogMode?.let { mode ->
+            PinSetupDialog(
+                mode = mode,
+                onDismiss = { pinDialogMode = null },
+                onCompleted = { enabled ->
+                    appLockEnabled = enabled
+                    if (!enabled) {
+                        biometricEnabled = false
+                    }
+                    pinDialogMode = null
+                    Toast.makeText(
+                        context,
+                        when (mode) {
+                            PinDialogMode.SET -> "App Lock enabled"
+                            PinDialogMode.CHANGE -> "App Lock PIN updated"
+                            PinDialogMode.DISABLE -> "App Lock disabled"
+                        },
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            )
+        }
+
+        pendingWelcomeDecrypt?.let { (file, errText) ->
+            BackupPasswordDialog(
+                title = "Decrypt Backup",
+                subtitle = "Enter the password used when this backup was created.",
+                requireConfirm = false,
+                errorText = errText,
+                onDismiss = { pendingWelcomeDecrypt = null },
+                onSubmit = { password ->
+                    appScope.launch(Dispatchers.IO) {
+                        val outcome = BackupManager.restoreFromFileWithOutcome(context, file, password)
+                        withContext(Dispatchers.Main) {
+                            when (outcome) {
+                                is BackupRestoreOutcome.Success -> {
+                                    pendingWelcomeDecrypt = null
+                                    Toast.makeText(context, "Restored ${file.name}!", Toast.LENGTH_LONG).show()
+                                    FarmBookPrefs.setOnboardingCompleted(context, true)
+                                    currentScreen = "MAIN"
+                                }
+                                is BackupRestoreOutcome.InvalidPassword -> {
+                                    pendingWelcomeDecrypt = file to "Incorrect backup password"
+                                }
+                                else -> {
+                                    pendingWelcomeDecrypt = null
+                                    Toast.makeText(context, "Could not restore backup file", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    }
+                }
+            )
         }
 
         if (showAddWorkerDialog) {
@@ -757,6 +865,7 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var schedule by remember { mutableStateOf(BackupManager.getSchedule(context)) }
+    var encryptionEnabled by remember { mutableStateOf(BackupManager.isEncryptionEnabled(context)) }
     var lastBackup by remember { mutableStateOf(BackupManager.getLastBackupTime(context)) }
     var lastBackupSize by remember { mutableStateOf(BackupManager.getLastBackupSize(context)) }
     var isSyncing by remember { mutableStateOf(false) }
@@ -764,6 +873,39 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
     var pendingDriveAction by remember { mutableStateOf<String?>(null) }
 
     var statusBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    // Pending password action for exporting (never persisted to disk)
+    var pendingEncryptCallback by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    // Pending password action for decrypting an encrypted backup
+    var pendingDecryptPayload by remember { mutableStateOf<Triple<String, String?, () -> Unit>?>(null) }
+
+    fun withOptionalExportPassword(block: (String?) -> Unit) {
+        if (encryptionEnabled) {
+            pendingEncryptCallback = { password -> block(password) }
+        } else {
+            block(null)
+        }
+    }
+
+    fun handleRestoreOutcome(outcome: BackupRestoreOutcome, successMsg: String, onRestored: () -> Unit = onDismiss) {
+        when (outcome) {
+            is BackupRestoreOutcome.Success -> {
+                statusBanner = false to successMsg
+                Toast.makeText(context, successMsg, Toast.LENGTH_LONG).show()
+                onRestored()
+            }
+            is BackupRestoreOutcome.PasswordRequired -> {
+                pendingDecryptPayload = Triple(outcome.rawPayload, null, onRestored)
+            }
+            is BackupRestoreOutcome.InvalidPassword -> {
+                pendingDecryptPayload = Triple(outcome.rawPayload, "Incorrect backup password", onRestored)
+            }
+            is BackupRestoreOutcome.InvalidFormat -> {
+                statusBanner = true to outcome.message
+                Toast.makeText(context, outcome.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     fun handleDriveResult(action: String, result: DriveBackupResult) {
         when (result) {
@@ -788,18 +930,33 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
         }
     }
 
-    fun executeDriveAction(action: String, token: String) {
+    fun executeDriveAction(action: String, token: String, passphrase: String? = null) {
         scope.launch {
             isSyncing = true
-            val result = withContext(Dispatchers.IO) {
-                if (action == "UPLOAD") {
-                    BackupManager.backupToGoogleDrive(context, token)
+            if (action == "UPLOAD") {
+                val result = withContext(Dispatchers.IO) {
+                    BackupManager.backupToGoogleDrive(context, token, passphrase = passphrase)
+                }
+                isSyncing = false
+                handleDriveResult(action, result)
+            } else {
+                val dl = withContext(Dispatchers.IO) {
+                    BackupManager.downloadBackupFromGoogleDrive(context, token)
+                }
+                if (dl is DriveBackupResult.Success) {
+                    val outcome = withContext(Dispatchers.IO) {
+                        BackupManager.restoreFromJsonWithOutcome(context, dl.payload.orEmpty())
+                    }
+                    isSyncing = false
+                    if (outcome is BackupRestoreOutcome.Success) {
+                        AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "OK", "Cloud restore succeeded")
+                    }
+                    handleRestoreOutcome(outcome, "Restored from Google Drive!")
                 } else {
-                    BackupManager.restoreFromGoogleDrive(context, token)
+                    isSyncing = false
+                    handleDriveResult(action, dl)
                 }
             }
-            isSyncing = false
-            handleDriveResult(action, result)
         }
     }
 
@@ -811,7 +968,11 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
         when (val outcome = GoogleDriveOAuthHelper.extractTokenFromIntent(context, activityResult.data)) {
             is DriveAuthOutcome.Authorized -> {
                 isDriveConnected = true
-                executeDriveAction(action, outcome.accessToken)
+                if (action == "UPLOAD") {
+                    withOptionalExportPassword { pw -> executeDriveAction(action, outcome.accessToken, pw) }
+                } else {
+                    executeDriveAction(action, outcome.accessToken)
+                }
             }
             is DriveAuthOutcome.Failed -> {
                 statusBanner = true to outcome.message
@@ -830,7 +991,11 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
             when (outcome) {
                 is DriveAuthOutcome.Authorized -> {
                     isDriveConnected = true
-                    executeDriveAction(action, outcome.accessToken)
+                    if (action == "UPLOAD") {
+                        withOptionalExportPassword { pw -> executeDriveAction(action, outcome.accessToken, pw) }
+                    } else {
+                        executeDriveAction(action, outcome.accessToken)
+                    }
                 }
                 is DriveAuthOutcome.NeedsConsent -> {
                     pendingDriveAction = action
@@ -845,17 +1010,24 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
         }
     }
 
+    var pendingDocPassphrase by remember { mutableStateOf<String?>(null) }
     val saveToDriveOrStorageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
+        val pw = pendingDocPassphrase
+        pendingDocPassphrase = null
         if (uri != null) {
             scope.launch(Dispatchers.IO) {
                 BackupManager.setLinkedBackupUri(context, uri)
-                BackupManager.writeBackupToUri(context, uri)
+                BackupManager.writeBackupToUri(context, uri, pw)
                 withContext(Dispatchers.Main) {
                     lastBackup = BackupManager.getLastBackupTime(context)
                     lastBackupSize = BackupManager.getLastBackupSize(context)
-                    statusBanner = false to "Backup saved! Next time you restore, we'll open this same location."
+                    statusBanner = false to if (!pw.isNullOrBlank()) {
+                        "Encrypted backup saved! Remember your password to restore."
+                    } else {
+                        "Backup saved! Next time you restore, we'll open this same location."
+                    }
                     Toast.makeText(context, "Backup saved! Location remembered for restore.", Toast.LENGTH_LONG).show()
                 }
             }
@@ -868,25 +1040,25 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
         val uri: Uri? = result.data?.data
         if (uri != null) {
             scope.launch(Dispatchers.IO) {
-                val ok = BackupManager.restoreFromUri(context, uri)
-                if (ok && !BackupManager.hasLinkedUri(context)) {
+                val outcome = BackupManager.restoreFromUriWithOutcome(context, uri)
+                if (outcome is BackupRestoreOutcome.Success && !BackupManager.hasLinkedUri(context)) {
                     BackupManager.setLinkedBackupUri(context, uri)
                 }
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        context,
-                        if (ok) "Backup restored successfully!" else "Could not restore backup. Please check the file is a valid FarmHisab JSON backup.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    if (ok) onDismiss()
+                    handleRestoreOutcome(outcome, "Backup restored successfully!") {
+                        if (!BackupManager.hasLinkedUri(context)) {
+                            BackupManager.setLinkedBackupUri(context, uri)
+                        }
+                        onDismiss()
+                    }
                 }
             }
         }
     }
 
-    fun launchSaveToDriveDirectly() {
+    fun launchSaveToDriveDirectly(passphrase: String?) {
         scope.launch(Dispatchers.IO) {
-            val file = BackupManager.createLocalBackupFile(context)
+            val file = BackupManager.createLocalBackupFile(context, passphrase)
             withContext(Dispatchers.Main) {
                 lastBackup = BackupManager.getLastBackupTime(context)
                 lastBackupSize = BackupManager.getLastBackupSize(context)
@@ -960,12 +1132,50 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                     border = androidx.compose.foundation.BorderStroke(1.dp, HarvestAmber.copy(alpha = 0.4f))
                 ) {
                     Text(
-                        text = "Tip: Always save a copy of your backup in Google Drive so your farm records stay safe even if you lose or change your phone.",
+                        text = "Tip: Enable password encryption below before saving backups to Google Drive. Remember the password — it cannot be recovered.",
                         modifier = Modifier.padding(10.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = SlateInk
                     )
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (encryptionEnabled) ForestTint else SubtleSurface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Encrypt Backups (AES-256)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = SlateInk
+                            )
+                            Text(
+                                text = if (encryptionEnabled) "Password asked on save. Auto-backup paused." else "Save backups locked with a password",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedInk
+                            )
+                        }
+                        Switch(
+                            checked = encryptionEnabled,
+                            onCheckedChange = { enabled ->
+                                encryptionEnabled = enabled
+                                BackupManager.setEncryptionEnabled(context, enabled)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = PresentGreen,
+                                uncheckedThumbColor = Color.White,
+                                uncheckedTrackColor = CardBorder
+                            )
+                        )
+                    }
                 }
                 Surface(shape = RoundedCornerShape(10.dp), color = SubtleSurface, modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -1001,9 +1211,9 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                             TextButton(
                                 onClick = {
                                     scope.launch(Dispatchers.IO) {
-                                        val ok = BackupManager.restoreFromFile(context, detectedLocal.file)
+                                        val outcome = BackupManager.restoreFromFileWithOutcome(context, detectedLocal.file)
                                         withContext(Dispatchers.Main) {
-                                            statusBanner = (!ok) to if (ok) "Restored ${detectedLocal.name}!" else "Restore failed"
+                                            handleRestoreOutcome(outcome, "Restored ${detectedLocal.name}!") {}
                                         }
                                     }
                                 }
@@ -1054,17 +1264,23 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                 // Primary Backup Actions (Save Local + Save Copy to Google Drive)
                 Button(
                     onClick = {
-                        scope.launch {
-                            isSyncing = true
-                            withContext(Dispatchers.IO) {
-                                BackupManager.createLocalBackupFile(context)
-                                BackupManager.syncToLinkedUri(context)
+                        withOptionalExportPassword { pw ->
+                            scope.launch {
+                                isSyncing = true
+                                withContext(Dispatchers.IO) {
+                                    BackupManager.createLocalBackupFile(context, pw)
+                                    BackupManager.syncToLinkedUri(context, pw)
+                                }
+                                lastBackup = BackupManager.getLastBackupTime(context)
+                                lastBackupSize = BackupManager.getLastBackupSize(context)
+                                isSyncing = false
+                                statusBanner = false to if (!pw.isNullOrBlank()) {
+                                    "Encrypted local backup saved ($lastBackupSize). Remember your password to restore."
+                                } else {
+                                    "Local backup saved ($lastBackupSize). Now tap 'Save Copy to Google Drive' below to keep a safe cloud copy."
+                                }
+                                Toast.makeText(context, "Saved! Advice: keep a copy in Google Drive.", Toast.LENGTH_LONG).show()
                             }
-                            lastBackup = BackupManager.getLastBackupTime(context)
-                            lastBackupSize = BackupManager.getLastBackupSize(context)
-                            isSyncing = false
-                            statusBanner = false to "Local backup saved ($lastBackupSize). Now tap 'Save Copy to Google Drive' below to keep a safe cloud copy."
-                            Toast.makeText(context, "Saved! Advice: keep a copy in Google Drive.", Toast.LENGTH_LONG).show()
                         }
                     },
                     enabled = !isSyncing,
@@ -1076,7 +1292,9 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                 }
 
                 Button(
-                    onClick = { launchSaveToDriveDirectly() },
+                    onClick = {
+                        withOptionalExportPassword { pw -> launchSaveToDriveDirectly(pw) }
+                    },
                     enabled = !isSyncing,
                     colors = ButtonDefaults.buttonColors(containerColor = PresentGreen),
                     shape = RoundedCornerShape(999.dp),
@@ -1087,7 +1305,10 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
 
                 OutlinedButton(
                     onClick = {
-                        saveToDriveOrStorageLauncher.launch("farmhisab_backup.json")
+                        withOptionalExportPassword { pw ->
+                            pendingDocPassphrase = pw
+                            saveToDriveOrStorageLauncher.launch("farmhisab_backup.json")
+                        }
                     },
                     enabled = !isSyncing,
                     border = androidx.compose.foundation.BorderStroke(1.dp, ForestPrimary),
@@ -1151,6 +1372,50 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss) { Text("Close") }
         }
     )
+
+    pendingEncryptCallback?.let { onPasswordReady ->
+        BackupPasswordDialog(
+            title = "Encrypt Backup",
+            subtitle = "Choose a password (6+ characters). It is never saved, so keep it safe to restore later.",
+            requireConfirm = true,
+            onDismiss = { pendingEncryptCallback = null },
+            onSubmit = { password ->
+                pendingEncryptCallback = null
+                onPasswordReady(password)
+            }
+        )
+    }
+
+    pendingDecryptPayload?.let { (rawPayload, errText, onRestored) ->
+        BackupPasswordDialog(
+            title = "Decrypt Backup",
+            subtitle = "This backup is encrypted. Enter the password to restore your farm records.",
+            requireConfirm = false,
+            errorText = errText,
+            onDismiss = { pendingDecryptPayload = null },
+            onSubmit = { password ->
+                scope.launch(Dispatchers.IO) {
+                    val outcome = BackupManager.restoreFromJsonWithOutcome(context, rawPayload, password)
+                    withContext(Dispatchers.Main) {
+                        if (outcome is BackupRestoreOutcome.Success) {
+                            pendingDecryptPayload = null
+                            AppHealthMonitor.recordEvent(context, "RESTORE", "OK", "Encrypted backup restored")
+                            statusBanner = false to "Encrypted backup restored!"
+                            Toast.makeText(context, "Backup restored successfully!", Toast.LENGTH_LONG).show()
+                            onRestored()
+                        } else if (outcome is BackupRestoreOutcome.InvalidPassword) {
+                            pendingDecryptPayload = Triple(rawPayload, "Incorrect backup password", onRestored)
+                        } else {
+                            pendingDecryptPayload = null
+                            val msg = (outcome as? BackupRestoreOutcome.InvalidFormat)?.message ?: "Could not restore backup"
+                            statusBanner = true to msg
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        )
+    }
 }
 
 @Composable

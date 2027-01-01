@@ -33,14 +33,22 @@ android {
         compose = true
         buildConfig = true
     }
+    val storePath = resolveSigningValue("KEYSTORE_FILE", "FARMHISAB_KEYSTORE_FILE")
+    val storePass = resolveSigningValue("KEYSTORE_PASSWORD", "FARMHISAB_KEYSTORE_PASSWORD")
+    val alias = resolveSigningValue("KEY_ALIAS", "FARMHISAB_KEY_ALIAS")
+    val keyPass = resolveSigningValue("KEY_PASSWORD", "FARMHISAB_KEY_PASSWORD")
+    val missingSigningKeys = buildList {
+        if (storePath == null) add("KEYSTORE_FILE / FARMHISAB_KEYSTORE_FILE")
+        if (storePass == null) add("KEYSTORE_PASSWORD / FARMHISAB_KEYSTORE_PASSWORD")
+        if (alias == null) add("KEY_ALIAS / FARMHISAB_KEY_ALIAS")
+        if (keyPass == null) add("KEY_PASSWORD / FARMHISAB_KEY_PASSWORD")
+    }
+    val resolvedKeystoreFile = storePath?.let { file(it) }
+
     signingConfigs {
-        val storePath = resolveSigningValue("KEYSTORE_FILE", "FARMHISAB_KEYSTORE_FILE")
-        val storePass = resolveSigningValue("KEYSTORE_PASSWORD", "FARMHISAB_KEYSTORE_PASSWORD")
-        val alias = resolveSigningValue("KEY_ALIAS", "FARMHISAB_KEY_ALIAS")
-        val keyPass = resolveSigningValue("KEY_PASSWORD", "FARMHISAB_KEY_PASSWORD")
-        if (storePath != null && storePass != null && alias != null && keyPass != null) {
+        if (missingSigningKeys.isEmpty() && resolvedKeystoreFile != null) {
             create("release") {
-                storeFile = file(storePath)
+                storeFile = resolvedKeystoreFile
                 storePassword = storePass
                 keyAlias = alias
                 keyPassword = keyPass
@@ -55,7 +63,32 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
+    val keystoreExists = resolvedKeystoreFile?.exists() == true
+    val missingKeysSnapshot = missingSigningKeys.joinToString(", ")
+    val keystorePathSnapshot = resolvedKeystoreFile?.path.orEmpty()
+    tasks.matching {
+        it.name == "validateSigningRelease" ||
+            it.name == "packageRelease" ||
+            it.name == "assembleRelease" ||
+            it.name == "bundleRelease"
+    }.configureEach {
+        doFirst {
+            if (missingKeysSnapshot.isNotEmpty()) {
+                throw GradleException(
+                    "Release signing is not configured. Missing: $missingKeysSnapshot. " +
+                        "Copy keystore.properties.example to keystore.properties (ignored by git) " +
+                        "or set the FARMHISAB_* environment variables."
+                )
+            }
+            if (!keystoreExists) {
+                throw GradleException(
+                    "Release keystore file not found: $keystorePathSnapshot"
+                )
+            }
         }
     }
     compileOptions {

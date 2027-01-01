@@ -35,11 +35,17 @@ fun MoreScreen(
     currentLanguage: AppLanguage,
     themeMode: String = "LIGHT",
     reminderEnabled: Boolean,
+    appLockEnabled: Boolean = false,
+    biometricEnabled: Boolean = false,
+    biometricAvailable: Boolean = false,
     onBack: (() -> Unit)? = null,
     onCycleTheme: () -> Unit = {},
     onOpenBackup: () -> Unit,
     onOpenLanguage: () -> Unit,
     onToggleReminder: () -> Unit,
+    onToggleAppLock: (Boolean) -> Unit = {},
+    onToggleBiometric: (Boolean) -> Unit = {},
+    onChangePin: () -> Unit = {},
     onCheckUpdate: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -130,7 +136,45 @@ fun MoreScreen(
             }
         }
 
-        // 3. Backup & Data
+        // 3. Security (App Lock & Biometrics)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(GridSpacing.xs)) {
+                IosSectionHeader("SECURITY")
+                IosGroupedCard {
+                    IosSwitchRow(
+                        icon = Icons.Default.Lock,
+                        badgeColor = ForestPrimary,
+                        title = "App Lock (PIN)",
+                        subtitle = if (appLockEnabled) "4-digit PIN required to open FarmHisab" else "Protect farm records on this phone",
+                        checked = appLockEnabled,
+                        onCheckedChange = onToggleAppLock
+                    )
+                    if (appLockEnabled) {
+                        if (biometricAvailable) {
+                            IosInsetDivider()
+                            IosSwitchRow(
+                                icon = Icons.Default.Fingerprint,
+                                badgeColor = PresentGreen,
+                                title = "Biometric Unlock",
+                                subtitle = "Use fingerprint or face unlock",
+                                checked = biometricEnabled,
+                                onCheckedChange = onToggleBiometric
+                            )
+                        }
+                        IosInsetDivider()
+                        IosSettingsRow(
+                            icon = Icons.Default.Pin,
+                            badgeColor = HarvestAmber,
+                            title = "Change PIN",
+                            subtitle = "Update your 4-digit unlock PIN",
+                            onClick = onChangePin
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. Backup & Data
         item {
             Column(verticalArrangement = Arrangement.spacedBy(GridSpacing.xs)) {
                 IosSectionHeader("BACKUP & DATA")

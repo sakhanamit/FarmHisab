@@ -29,6 +29,15 @@ class BackupReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val schedule = BackupManager.getSchedule(context)
         if (schedule == BackupSchedule.OFF) return
+        if (BackupManager.isEncryptionEnabled(context)) {
+            AppHealthMonitor.recordEvent(
+                context,
+                "BACKUP",
+                "SKIPPED",
+                "Auto-backup skipped because password encryption is enabled"
+            )
+            return
+        }
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -314,40 +323,71 @@ object BackupManager {
             }
     }
 
+    suspend fun exportBackupPayload(context: Context, passphrase: String? = null): String {
+        val plaintext = exportJson(context)
+        val payload = if (!passphrase.isNullOrBlank()) {
+            BackupCrypto.encrypt(plaintext, passphrase)
+        } else {
+            plaintext
+        }
+        val sizeLabel = formatByteSize(payload.toByteArray(Charsets.UTF_8).size.toLong())
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_BACKUP_SIZE, sizeLabel)
+            .apply()
+        return payload
+    }
+
     suspend fun restoreFromFile(context: Context, file: File): Boolean {
+        return restoreFromFileWithOutcome(context, file) is BackupRestoreOutcome.Success
+    }
+
+    suspend fun restoreFromFileWithOutcome(
+        context: Context,
+        file: File,
+        passphrase: String? = null
+    ): BackupRestoreOutcome {
         return try {
-            val json = file.readText(Charsets.UTF_8)
-            restoreFromJson(context, json)
-        } catch (_: Exception) {
-            false
+            val raw = file.readText(Charsets.UTF_8)
+            restoreFromJsonWithOutcome(context, raw, passphrase)
+        } catch (e: Exception) {
+            BackupRestoreOutcome.InvalidFormat(e.message ?: "Unable to read backup file")
         }
     }
 
-    suspend fun createLocalBackupFile(context: Context): File {
+    suspend fun createLocalBackupFile(context: Context, passphrase: String? = null): File {
         val dir = File(context.filesDir, "backups").apply { mkdirs() }
         val file = File(dir, "FarmHisab_Backup.json")
-        file.writeText(exportJson(context), Charsets.UTF_8)
-        AppHealthMonitor.recordEvent(context, "BACKUP", "OK", "Local JSON backup written")
+        val payload = exportBackupPayload(context, passphrase)
+        file.writeText(payload, Charsets.UTF_8)
+        val label = if (!passphrase.isNullOrBlank()) "Encrypted local backup written" else "Local JSON backup written"
+        AppHealthMonitor.recordEvent(context, "BACKUP", "OK", label)
         return file
     }
 
-    suspend fun writeBackupToUri(context: Context, uri: Uri) {
-        val json = exportJson(context)
+    suspend fun writeBackupToUri(context: Context, uri: Uri, passphrase: String? = null) {
+        val payload = exportBackupPayload(context, passphrase)
         context.contentResolver.openOutputStream(uri)?.use { out ->
-            out.write(json.toByteArray(Charsets.UTF_8))
+            out.write(payload.toByteArray(Charsets.UTF_8))
         }
     }
 
     suspend fun backupToGoogleDrive(
         context: Context,
         accessToken: String,
-        client: GoogleDriveBackupClient = GoogleDriveBackupClient()
+        client: GoogleDriveBackupClient = GoogleDriveBackupClient(),
+        passphrase: String? = null
     ): DriveBackupResult {
-        val json = exportJson(context)
-        val result = client.uploadBackup(accessToken, json)
+        val payload = exportBackupPayload(context, passphrase)
+        val result = client.uploadBackup(accessToken, payload)
         when (result) {
             is DriveBackupResult.Success ->
-                AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "OK", "Cloud upload succeeded")
+                AppHealthMonitor.recordEvent(
+                    context,
+                    "DRIVE_SYNC",
+                    "OK",
+                    if (!passphrase.isNullOrBlank()) "Encrypted cloud upload succeeded" else "Cloud upload succeeded"
+                )
             is DriveBackupResult.Unauthorized -> {
                 GoogleDriveOAuthHelper.markConnected(context, false)
                 AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "UNAUTHORIZED", result.message)
@@ -360,38 +400,65 @@ object BackupManager {
         return result
     }
 
-    suspend fun restoreFromGoogleDrive(
+    suspend fun downloadBackupFromGoogleDrive(
         context: Context,
         accessToken: String,
         client: GoogleDriveBackupClient = GoogleDriveBackupClient()
     ): DriveBackupResult {
         val result = client.downloadBackup(accessToken)
-        if (result is DriveBackupResult.Unauthorized) {
-            GoogleDriveOAuthHelper.markConnected(context, false)
-            AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "UNAUTHORIZED", result.message)
-            return result
-        }
-        if (result is DriveBackupResult.Success) {
-            val ok = restoreFromJson(context, result.payload.orEmpty())
-            if (!ok) {
-                AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "ERROR", "Invalid cloud backup format")
-                return DriveBackupResult.Error("Invalid cloud backup format")
+        when (result) {
+            is DriveBackupResult.Unauthorized -> {
+                GoogleDriveOAuthHelper.markConnected(context, false)
+                AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "UNAUTHORIZED", result.message)
             }
-            AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "OK", "Cloud restore succeeded")
-        } else if (result is DriveBackupResult.Error) {
-            AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "ERROR", result.message)
-        } else if (result is DriveBackupResult.RateLimited) {
-            AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "RATE_LIMITED", result.message)
+            is DriveBackupResult.RateLimited ->
+                AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "RATE_LIMITED", result.message)
+            is DriveBackupResult.Error ->
+                AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "ERROR", result.message)
+            is DriveBackupResult.Success -> Unit
+        }
+        return result
+    }
+
+    suspend fun restoreFromGoogleDrive(
+        context: Context,
+        accessToken: String,
+        client: GoogleDriveBackupClient = GoogleDriveBackupClient(),
+        passphrase: String? = null
+    ): DriveBackupResult {
+        val result = downloadBackupFromGoogleDrive(context, accessToken, client)
+        if (result is DriveBackupResult.Success) {
+            when (val outcome = restoreFromJsonWithOutcome(context, result.payload.orEmpty(), passphrase)) {
+                is BackupRestoreOutcome.Success ->
+                    AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "OK", "Cloud restore succeeded")
+                is BackupRestoreOutcome.PasswordRequired ->
+                    return DriveBackupResult.Error("This cloud backup is password-encrypted. Please enter your backup password.")
+                is BackupRestoreOutcome.InvalidPassword ->
+                    return DriveBackupResult.Error("Incorrect backup password.")
+                is BackupRestoreOutcome.InvalidFormat -> {
+                    AppHealthMonitor.recordEvent(context, "DRIVE_SYNC", "ERROR", outcome.message)
+                    return DriveBackupResult.Error(outcome.message)
+                }
+            }
         }
         return result
     }
 
     suspend fun restoreFromUri(context: Context, uri: Uri): Boolean {
+        return restoreFromUriWithOutcome(context, uri) is BackupRestoreOutcome.Success
+    }
+
+    suspend fun restoreFromUriWithOutcome(
+        context: Context,
+        uri: Uri,
+        passphrase: String? = null
+    ): BackupRestoreOutcome {
         return try {
-            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return false
-            restoreFromJson(context, text)
-        } catch (_: Exception) {
-            false
+            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: return BackupRestoreOutcome.InvalidFormat("Could not open backup file")
+            restoreFromJsonWithOutcome(context, text, passphrase)
+        } catch (e: Exception) {
+            BackupRestoreOutcome.InvalidFormat(e.message ?: "Unable to read backup file")
         }
     }
 
@@ -425,10 +492,39 @@ object BackupManager {
         return if (v.isNaN()) null else v
     }
 
+    suspend fun restoreFromJsonWithOutcome(
+        context: Context,
+        text: String,
+        passphrase: String? = null
+    ): BackupRestoreOutcome {
+        val cleaned = text.trimStart('\uFEFF').trim()
+        if (cleaned.isBlank()) return BackupRestoreOutcome.InvalidFormat("Backup file is empty")
+        val resolvedJson = if (BackupCrypto.isEncryptedBackup(cleaned)) {
+            if (passphrase.isNullOrEmpty()) {
+                return BackupRestoreOutcome.PasswordRequired(cleaned)
+            }
+            when (val decrypted = BackupCrypto.decrypt(cleaned, passphrase)) {
+                is BackupDecryptResult.Success -> decrypted.plaintextJson
+                is BackupDecryptResult.InvalidPassword ->
+                    return BackupRestoreOutcome.InvalidPassword(cleaned)
+                is BackupDecryptResult.InvalidFormat ->
+                    return BackupRestoreOutcome.InvalidFormat(decrypted.reason)
+            }
+        } else {
+            cleaned
+        }
+        return if (restoreFromJson(context, resolvedJson)) {
+            BackupRestoreOutcome.Success
+        } else {
+            BackupRestoreOutcome.InvalidFormat("Invalid FarmHisab backup format")
+        }
+    }
+
     suspend fun restoreFromJson(context: Context, text: String): Boolean {
         return try {
             val cleaned = text.trimStart('\uFEFF').trim()
             if (cleaned.isBlank()) return false
+            if (BackupCrypto.isEncryptedBackup(cleaned)) return false
             val root = JSONObject(cleaned)
             if (root.optCleanString("app") != "FarmHisab") return false
             val db = FarmDatabase.getDatabase(context)
