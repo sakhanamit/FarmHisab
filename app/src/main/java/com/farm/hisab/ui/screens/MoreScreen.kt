@@ -16,11 +16,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.draw.shadow
 import com.farm.hisab.AppLanguage
 import com.farm.hisab.LocalAppStrings
 import com.farm.hisab.ui.theme.*
@@ -32,14 +37,10 @@ fun MoreScreen(
     reminderEnabled: Boolean,
     onBack: (() -> Unit)? = null,
     onCycleTheme: () -> Unit = {},
-    onOpenFarms: () -> Unit,
-    onOpenLabour: () -> Unit,
-    onOpenReports: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenLanguage: () -> Unit,
     onToggleReminder: () -> Unit,
-    onCheckUpdate: () -> Unit,
-    onOpenWelcome: () -> Unit
+    onCheckUpdate: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     var showHelpDialog by remember { mutableStateOf(false) }
@@ -48,16 +49,15 @@ fun MoreScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CanvasBg)
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)
+            .padding(horizontal = GridSpacing.screenPadding),
+        verticalArrangement = Arrangement.spacedBy(GridSpacing.sectionGap),
+        contentPadding = PaddingValues(top = GridSpacing.xs, bottom = GridSpacing.lg)
     ) {
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(GridSpacing.xs)
             ) {
                 if (onBack != null) {
                     Surface(
@@ -66,8 +66,9 @@ fun MoreScreen(
                             .clip(androidx.compose.foundation.shape.CircleShape)
                             .clickable(onClick = onBack),
                         shape = androidx.compose.foundation.shape.CircleShape,
-                        color = CardSurface,
-                        shadowElevation = 1.dp
+                        color = GlassCardElevated,
+                        border = BorderStroke(1.dp, GlassBorder),
+                        shadowElevation = 4.dp
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.ChevronLeft, contentDescription = "Back", tint = SlateInk)
@@ -77,59 +78,18 @@ fun MoreScreen(
                 Text(
                     text = strings.settingsTitle,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 26.sp,
+                    fontSize = 32.sp,
                     letterSpacing = (-0.5).sp,
                     color = SlateInk
                 )
             }
         }
 
-        // Section 1: Farm Tools (iOS Grouped Inset List)
+        // 1. General (Language & Appearance)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                IosSectionHeader(strings.farmTools)
+            Column(verticalArrangement = Arrangement.spacedBy(GridSpacing.xs)) {
+                IosSectionHeader("GENERAL")
                 IosGroupedCard {
-                    IosSettingsRow(
-                        icon = Icons.Default.Landscape,
-                        badgeColor = HarvestAmber,
-                        title = strings.farmsLandArea,
-                        subtitle = strings.farmsSubtitle,
-                        onClick = onOpenFarms
-                    )
-                    IosInsetDivider()
-                    IosSettingsRow(
-                        icon = Icons.Default.Groups,
-                        badgeColor = ForestAccent,
-                        title = strings.navLabour,
-                        subtitle = strings.labourSubtitle,
-                        onClick = onOpenLabour
-                    )
-                    IosInsetDivider()
-                    IosSettingsRow(
-                        icon = Icons.Default.Assessment,
-                        badgeColor = ForestAccent,
-                        title = strings.navReports,
-                        subtitle = strings.reportsSubtitle,
-                        onClick = onOpenReports
-                    )
-                }
-            }
-        }
-
-        // Section 2: Preferences & Toggles
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                IosSectionHeader(strings.preferences)
-                IosGroupedCard {
-                    IosSwitchRow(
-                        icon = Icons.Default.NotificationsActive,
-                        badgeColor = AbsentRed,
-                        title = strings.reminderTitle,
-                        subtitle = strings.reminderSubtitle,
-                        checked = reminderEnabled,
-                        onCheckedChange = { onToggleReminder() }
-                    )
-                    IosInsetDivider()
                     IosSettingsRow(
                         icon = Icons.Default.Translate,
                         badgeColor = ForestPrimary,
@@ -149,32 +109,31 @@ fun MoreScreen(
                         },
                         onClick = onCycleTheme
                     )
-                    IosInsetDivider()
-                    val context = androidx.compose.ui.platform.LocalContext.current
-                    var unitsLabel by androidx.compose.runtime.remember {
-                        androidx.compose.runtime.mutableStateOf(com.farm.hisab.FarmBookPrefs.getUnitsLabel(context))
-                    }
-                    IosSettingsRow(
-                        icon = Icons.Default.Straighten,
-                        badgeColor = HarvestAmber,
-                        title = strings.units,
-                        subtitle = strings.unitsSubtitle,
-                        trailingText = unitsLabel,
-                        onClick = {
-                            val units = listOf("Acre / Bigha", "Hectare / Kg", "Bigha / Man")
-                            val next = units[(units.indexOf(unitsLabel) + 1) % units.size]
-                            unitsLabel = next
-                            com.farm.hisab.FarmBookPrefs.setUnitsLabel(context, next)
-                        }
+                }
+            }
+        }
+
+        // 2. Notifications
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(GridSpacing.xs)) {
+                IosSectionHeader("NOTIFICATIONS")
+                IosGroupedCard {
+                    IosSwitchRow(
+                        icon = Icons.Default.NotificationsActive,
+                        badgeColor = AbsentRed,
+                        title = strings.reminderTitle,
+                        subtitle = strings.reminderSubtitle,
+                        checked = reminderEnabled,
+                        onCheckedChange = { onToggleReminder() }
                     )
                 }
             }
         }
 
-        // Section 3: Backup & App Info (shifted from 3-dot menu)
+        // 3. Backup & Data
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                IosSectionHeader(strings.cloudAppInfo)
+            Column(verticalArrangement = Arrangement.spacedBy(GridSpacing.xs)) {
+                IosSectionHeader("BACKUP & DATA")
                 IosGroupedCard {
                     IosSettingsRow(
                         icon = Icons.Default.CloudUpload,
@@ -183,7 +142,15 @@ fun MoreScreen(
                         subtitle = strings.backupSubtitle,
                         onClick = onOpenBackup
                     )
-                    IosInsetDivider()
+                }
+            }
+        }
+
+        // 4. About & Support
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(GridSpacing.xs)) {
+                IosSectionHeader("ABOUT & SUPPORT")
+                IosGroupedCard {
                     IosSettingsRow(
                         icon = Icons.Default.SystemUpdate,
                         badgeColor = ForestPrimary,
@@ -194,7 +161,7 @@ fun MoreScreen(
                     IosInsetDivider()
                     IosSettingsRow(
                         icon = Icons.AutoMirrored.Filled.HelpOutline,
-                        badgeColor = ForestPrimary,
+                        badgeColor = HarvestAmber,
                         title = strings.helpFaq,
                         subtitle = strings.helpSubtitle,
                         onClick = { showHelpDialog = true }
@@ -324,10 +291,25 @@ private fun IosSectionHeader(title: String) {
 
 @Composable
 private fun IosGroupedCard(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(GridSpacing.cardRadius)
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = CardSurface
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 8.dp,
+                shape = shape,
+                ambientColor = ForestPrimary.copy(alpha = 0.08f),
+                spotColor = Color.Black.copy(alpha = 0.06f)
+            ),
+        shape = shape,
+        color = GlassCardSurface,
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                colors = listOf(GlassBorder, CardBorder.copy(alpha = 0.40f))
+            )
+        ),
+        shadowElevation = 0.dp
     ) {
         Column(content = content)
     }
@@ -413,6 +395,7 @@ private fun IosSwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = title },
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = PresentGreen,

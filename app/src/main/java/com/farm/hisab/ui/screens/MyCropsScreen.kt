@@ -129,13 +129,13 @@ fun MyCropsScreen(
                         )
                         Text(
                             text = "${strings.netProfit}: ${formatInr(netProfit)}",
-                            fontSize = 22.sp,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = if (netProfit >= 0) ForestPrimary else AbsentRed
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text("↓ ${strings.income}: ${formatInr(totalIncome)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PresentGreen)
-                            Text("↑ ${strings.expense}: ${formatInr(totalExpense)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = AbsentRed)
+                            Text("↓ ${strings.income}: ${formatInr(totalIncome)}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PresentGreen)
+                            Text("↑ ${strings.expense}: ${formatInr(totalExpense)}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AbsentRed)
                         }
                     }
                 }
@@ -197,7 +197,7 @@ fun MyCropsScreen(
                                                 Text(
                                                     text = "Day $dayCount",
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                    fontSize = 10.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = ForestPrimary,
                                                     maxLines = 1,
@@ -219,7 +219,7 @@ fun MyCropsScreen(
                                                 Text(
                                                     text = if (scouted) strings.scoutedLabel else strings.needsScoutingLabel,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                    fontSize = 10.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = if (scouted) PresentGreen else HarvestAmber,
                                                     maxLines = 1,
@@ -258,7 +258,7 @@ fun MyCropsScreen(
                                     Text(
                                         text = formatInr(summary.profit),
                                         fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 16.sp,
+                                        fontSize = 15.sp,
                                         color = if (summary.profit >= 0) PresentGreen else AbsentRed
                                     )
                                     IconButton(

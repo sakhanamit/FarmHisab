@@ -67,6 +67,7 @@ fun FarmsScreen(
     val allDailyLogs by viewModel.allDailyLogs.collectAsState()
     val allWorkers by viewModel.allWorkers.collectAsState()
     val groupLabourEntries by viewModel.groupLabourEntries.collectAsState()
+    val activities by viewModel.activities.collectAsState()
 
     var selectedFarmId by remember(initialFarmId, resetNonce) { mutableStateOf(initialFarmId) }
     LaunchedEffect(selectedFarmId) {
@@ -185,14 +186,14 @@ fun FarmsScreen(
                         )
                         Text(
                             text = "Farms",
-                            fontSize = 14.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = ForestPrimary
                         )
                     }
                     Text(
                         text = "Farm Detail",
-                        fontSize = 18.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = SlateInk
                     )
@@ -315,7 +316,7 @@ fun FarmsScreen(
                                 )
                                 Text(
                                     text = "Net Profit",
-                                    fontSize = 13.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MutedInk
                                 )
@@ -334,10 +335,10 @@ fun FarmsScreen(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Text("Expense:", fontSize = 11.sp, color = MutedInk, maxLines = 1)
+                                        Text("Expense:", fontSize = 12.sp, color = MutedInk, maxLines = 1)
                                         Text(
                                             text = com.farm.hisab.ui.components.formatInr(netExpense),
-                                            fontSize = 13.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = SlateInk,
                                             maxLines = 1
@@ -353,10 +354,10 @@ fun FarmsScreen(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Text("Revenue:", fontSize = 11.sp, color = MutedInk, maxLines = 1)
+                                        Text("Revenue:", fontSize = 12.sp, color = MutedInk, maxLines = 1)
                                         Text(
                                             text = com.farm.hisab.ui.components.formatInr(netIncome),
-                                            fontSize = 13.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = PresentGreen,
                                             maxLines = 1
@@ -374,12 +375,12 @@ fun FarmsScreen(
                                     ) {
                                         Text(
                                             text = "${farmTxs.size + farmUnlinkedDailyLogs.size}",
-                                            fontSize = 13.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = ForestPrimary,
                                             maxLines = 1
                                         )
-                                        Text("Activities", fontSize = 11.sp, color = MutedInk, maxLines = 1)
+                                        Text("Activities", fontSize = 12.sp, color = MutedInk, maxLines = 1)
                                     }
                                 }
                             }
@@ -412,7 +413,7 @@ fun FarmsScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary, contentColor = Color.White),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                             ) {
-                                Text("+ Log Activity", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text("+ Log Activity", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
                         items(
@@ -439,7 +440,7 @@ fun FarmsScreen(
                                 Text(
                                     text = label,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                                    fontSize = 13.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     color = if (active) ForestPrimary else SlateInk,
                                     maxLines = 1
@@ -587,7 +588,7 @@ fun FarmsScreen(
                             ) {
                                 Text(
                                     text = shortDateLabel,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MutedInk,
                                     maxLines = 1
@@ -633,7 +634,7 @@ fun FarmsScreen(
                                                     .background(iconBg),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Text(text = phaseEmoji, fontSize = 16.sp)
+                                                Text(text = phaseEmoji, fontSize = 15.sp)
                                             }
                                             Column {
                                                 Text(
@@ -645,7 +646,7 @@ fun FarmsScreen(
                                                 )
                                                 Text(
                                                     text = "$itemCount ${if (itemCount == 1) "item" else "items"}",
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
                                                     color = MutedInk
                                                 )
                                             }
@@ -658,7 +659,7 @@ fun FarmsScreen(
                                                 Text(
                                                     text = if (phaseIsIncome) "+${com.farm.hisab.ui.components.formatInr(phaseNet)}"
                                                     else com.farm.hisab.ui.components.formatInr(phaseNet),
-                                                    fontSize = 14.sp,
+                                                    fontSize = 15.sp,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     color = if (phaseIsIncome) PresentGreen else SlateInk
                                                 )
@@ -671,7 +672,7 @@ fun FarmsScreen(
                                             }
                                             Text(
                                                 text = "+",
-                                                fontSize = 16.sp,
+                                                fontSize = 15.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = ForestPrimary,
                                                 modifier = Modifier
@@ -726,7 +727,7 @@ fun FarmsScreen(
                                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                                 Text(
                                                     text = itemTitle,
-                                                    fontSize = 13.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = SlateInk,
                                                     maxLines = 1,
@@ -734,7 +735,7 @@ fun FarmsScreen(
                                                 )
                                                 Text(
                                                     text = metaLine,
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
                                                     color = MutedInk,
                                                     maxLines = 1,
                                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -742,7 +743,7 @@ fun FarmsScreen(
                                                 if (pending > 0.0) {
                                                     Text(
                                                         text = "Pending ${com.farm.hisab.ui.components.formatInr(pending)}",
-                                                        fontSize = 10.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = TemporaryOrange
                                                     )
@@ -752,7 +753,7 @@ fun FarmsScreen(
                                                 Text(
                                                     text = if (isIncome) "+${com.farm.hisab.ui.components.formatInr(tx.totalAmount)}"
                                                     else com.farm.hisab.ui.components.formatInr(tx.totalAmount),
-                                                    fontSize = 13.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = if (isIncome) PresentGreen else SlateInk,
                                                     maxLines = 1
@@ -760,7 +761,7 @@ fun FarmsScreen(
                                             } else {
                                                 Text(
                                                     text = "No cost",
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.Medium,
                                                     color = MutedInk
                                                 )
@@ -807,7 +808,7 @@ fun FarmsScreen(
                                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                                 Text(
                                                     text = itemTitle,
-                                                    fontSize = 13.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = SlateInk,
                                                     maxLines = 1,
@@ -815,7 +816,7 @@ fun FarmsScreen(
                                                 )
                                                 Text(
                                                     text = metaLine,
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
                                                     color = MutedInk,
                                                     maxLines = 1,
                                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -825,21 +826,21 @@ fun FarmsScreen(
                                                 if (estWage > 0.0) {
                                                     Text(
                                                         text = com.farm.hisab.ui.components.formatInr(estWage),
-                                                        fontSize = 13.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = SlateInk,
                                                         maxLines = 1
                                                     )
                                                     Text(
                                                         text = "Wage",
-                                                        fontSize = 10.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.Medium,
                                                         color = ForestPrimary
                                                     )
                                                 } else {
                                                     Text(
                                                         text = dayLabel,
-                                                        fontSize = 11.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.Medium,
                                                         color = ForestPrimary
                                                     )
@@ -1270,6 +1271,7 @@ fun FarmsScreen(
         farms = farms,
         transactions = transactions,
         activeCrops = activeCrops,
+        activities = activities,
         embeddedInTab = embeddedInTab,
         externalAddFarmTrigger = externalAddFarmTrigger,
         shareAdjustedAmount = { amt, farm -> viewModel.shareAdjustedAmount(amt, farm) },
@@ -1286,6 +1288,7 @@ fun FarmsListContent(
     farms: List<FarmPlot>,
     transactions: List<FarmTransaction>,
     activeCrops: List<CropSeason>,
+    activities: List<FarmActivity> = emptyList(),
     embeddedInTab: Boolean = false,
     externalAddFarmTrigger: Int = 0,
     shareAdjustedAmount: (Double, FarmPlot) -> Double = { amt, _ -> amt },
@@ -1362,25 +1365,15 @@ fun FarmsListContent(
                     ) {
                         rowItems.forEach { (index, farm) ->
                             val farmTxs = transactions.filter { it.farmId == farm.id }
-                            val rawIncome = farmTxs.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
-                            val rawExpense = farmTxs.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount }
-                            val profit = shareAdjustedAmount(rawIncome - rawExpense, farm)
                             val linkedCrops = activeCrops.filter { it.farmId == farm.id }
+                            val farmCropIds = linkedCrops.map { it.id }.toSet()
+                            val activityCost = activities.filter { it.cropSeasonId in farmCropIds }.sumOf { it.cost }
+                            val rawIncome = farmTxs.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
+                            val rawExpense = farmTxs.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount } + activityCost
+                            val profit = shareAdjustedAmount(rawIncome - rawExpense, farm)
                             val primaryCrop = linkedCrops.firstOrNull()
                             val totalYield = linkedCrops.sumOf { it.yieldQuintals }
-                            val stageLabel = when {
-                                primaryCrop == null -> "Idle"
-                                primaryCrop.yieldQuintals > 0.0 -> "Harvesting"
-                                primaryCrop.sowingDate.isNotBlank() -> {
-                                    val days = SmartAlertsEngine.calculateCropDays(primaryCrop.sowingDate)
-                                    when {
-                                        days != null && days >= 90 -> "Harvesting"
-                                        days != null && days <= 25 -> "Sowing"
-                                        else -> "Growing"
-                                    }
-                                }
-                                else -> "Active"
-                            }
+                            val stageLabel = computeCropStageLabel(primaryCrop)
                             com.farm.hisab.ui.components.CompactFarmPlotCard(
                                 index = index + 1,
                                 farm = farm,
@@ -1476,7 +1469,7 @@ private fun FarmCropDetailCard(
                             Text(
                                 text = "Day $dayCount",
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = ForestPrimary,
                                 maxLines = 1,

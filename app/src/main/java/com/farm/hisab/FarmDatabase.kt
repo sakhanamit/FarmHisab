@@ -322,13 +322,15 @@ interface FarmDao {
         ContractDelivery::class,
         GroupLabourEntry::class
     ],
-    version = 10,
+    version = FarmDatabase.DATABASE_VERSION,
     exportSchema = false
 )
 abstract class FarmDatabase : RoomDatabase() {
     abstract fun farmDao(): FarmDao
 
     companion object {
+        const val DATABASE_VERSION = 10
+
         @Volatile
         private var INSTANCE: FarmDatabase? = null
 

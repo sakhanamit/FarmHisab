@@ -20,7 +20,6 @@ import androidx.core.content.FileProvider
 import com.farm.hisab.ui.components.formatYearMonthLabel
 import java.io.File
 import java.io.FileOutputStream
-import java.text.SimpleDateFormat
 import java.util.Locale
 
 enum class WorkerReportType(val label: String) {
@@ -55,14 +54,36 @@ data class GroupLabourReportData(
     val byActivity: List<Triple<String, Int, Double>> // (activity, headcount, wages)
 )
 
+data class FarmLandReportEntry(
+    val date: String,
+    val source: String,      // "Transaction", "Activity", "Farm Labour", "Daily Labour"
+    val label: String,
+    val amount: Double,      // positive for income, negative for expense
+    val detail: String = ""
+)
+
+data class FarmLandReportData(
+    val farm: FarmPlot?,                 // null = All Farm Lands
+    val periodLabel: String,
+    val totalIncome: Double,
+    val txExpense: Double,
+    val activityExpense: Double,
+    val labourExpense: Double,           // unlinked labour entries only (no double counting)
+    val totalExpense: Double,
+    val rawNetProfit: Double,
+    val shareAdjustedNetProfit: Double,
+    val totalYieldQuintals: Double,
+    val activeCrops: List<CropSeason>,
+    val entries: List<FarmLandReportEntry>
+)
+
 object ReportExporter {
-    private val rawFmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-    private val prettyFmt = SimpleDateFormat("dd MMM yyyy (EEE)", Locale.getDefault())
+    private val prettyFmt = java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy (EEE)", Locale.US)
+    private val compactFmt = java.time.format.DateTimeFormatter.ofPattern("dd MMM (EEE)", Locale.US)
 
     fun formatDate(dateStr: String): String {
         return try {
-            val d = rawFmt.parse(dateStr)
-            if (d != null) prettyFmt.format(d) else dateStr
+            java.time.LocalDate.parse(dateStr).format(prettyFmt)
         } catch (_: Exception) {
             dateStr
         }
@@ -256,11 +277,9 @@ object ReportExporter {
         }
 
         val monthsLabel = data.selectedMonths.joinToString(", ") { formatYearMonthLabel(it) }
-        val compactDateFmt = SimpleDateFormat("dd MMM (EEE)", Locale.getDefault())
         fun shortDate(dateStr: String): String {
             return try {
-                val d = rawFmt.parse(dateStr)
-                if (d != null) compactDateFmt.format(d) else dateStr
+                java.time.LocalDate.parse(dateStr).format(compactFmt)
             } catch (_: Exception) {
                 dateStr
             }
@@ -862,6 +881,315 @@ object ReportExporter {
         } catch (e: Exception) {
             Toast.makeText(context, "Download failed: ${e.message}", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    fun buildFarmLandReportData(
+        farm: FarmPlot?,
+        periodLabel: String,
+        allFarms: List<FarmPlot>,
+        crops: List<CropSeason>,
+        transactions: List<FarmTransaction>,
+        activities: List<FarmActivity>,
+        groupLabourEntries: List<GroupLabourEntry>,
+        dailyLogs: List<DailyLog>,
+        workers: List<Worker>,
+        shareAdjusted: (Double, FarmPlot?) -> Double
+    ): FarmLandReportData {
+        val targetFarmIds = if (farm != null) setOf(farm.id) else allFarms.map { it.id }.toSet()
+        val relevantCrops = crops.filter { !it.isArchived && it.farmId != null && it.farmId in targetFarmIds }
+        val cropIds = relevantCrops.map { it.id }.toSet()
+        val farmTxs = transactions.filter { it.farmId != null && it.farmId in targetFarmIds }
+        val linkedTxIds = farmTxs.map { it.id.toLong() }.toSet()
+        val relevantActivities = activities.filter { it.cropSeasonId in cropIds }
+        val relevantGroupLabour = groupLabourEntries.filter { it.farmId in targetFarmIds }
+        val relevantDailyLogs = dailyLogs.filter { it.farmId != null && it.farmId in targetFarmIds }
+        val workerNameById = workers.associateBy({ it.id }, { it.name })
+        val farmNameById = allFarms.associateBy({ it.id }, { it.name })
+
+        val totalIncome = farmTxs.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
+        val txExpense = farmTxs.filter { it.type != "INCOME" }.sumOf { it.totalAmount }
+        val activityExpense = relevantActivities.sumOf { it.cost }
+        val unlinkedGroupExpense = relevantGroupLabour
+            .filter { it.linkedTxId == null || it.linkedTxId !in linkedTxIds }
+            .sumOf { it.totalDailyWage }
+        val unlinkedDailyExpense = relevantDailyLogs
+            .filter { it.linkedTxId == null || it.linkedTxId !in linkedTxIds }
+            .sumOf { it.advancePaid }
+        val labourExpense = unlinkedGroupExpense + unlinkedDailyExpense
+        val totalExpense = txExpense + activityExpense + labourExpense
+        val rawNetProfit = totalIncome - totalExpense
+
+        val shareAdjustedNet = if (farm != null) {
+            shareAdjusted(rawNetProfit, farm)
+        } else {
+            // Compute share-adjusted profit per farm when viewing all farm lands
+            allFarms.sumOf { f ->
+                val fCropIds = crops.filter { !it.isArchived && it.farmId == f.id }.map { it.id }.toSet()
+                val fTxs = farmTxs.filter { it.farmId == f.id }
+                val fLinkedTxIds = fTxs.map { it.id.toLong() }.toSet()
+                val fInc = fTxs.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
+                val fExp = fTxs.filter { it.type != "INCOME" }.sumOf { it.totalAmount } +
+                    relevantActivities.filter { it.cropSeasonId in fCropIds }.sumOf { it.cost } +
+                    relevantGroupLabour.filter { it.farmId == f.id && (it.linkedTxId == null || it.linkedTxId !in fLinkedTxIds) }.sumOf { it.totalDailyWage } +
+                    relevantDailyLogs.filter { it.farmId == f.id && (it.linkedTxId == null || it.linkedTxId !in fLinkedTxIds) }.sumOf { it.advancePaid }
+                shareAdjusted(fInc - fExp, f)
+            }
+        }
+
+        val entries = mutableListOf<FarmLandReportEntry>()
+        farmTxs.forEach { tx ->
+            val fTag = if (farm == null) tx.farmId?.let { farmNameById[it] }?.let { "$it • " }.orEmpty() else ""
+            entries.add(
+                FarmLandReportEntry(
+                    date = tx.date,
+                    source = "Transaction",
+                    label = "$fTag${tx.category}",
+                    amount = if (tx.type == "INCOME") tx.totalAmount else -tx.totalAmount,
+                    detail = tx.notes
+                )
+            )
+        }
+        relevantActivities.forEach { act ->
+            val crop = relevantCrops.find { it.id == act.cropSeasonId }
+            val fName = crop?.farmId?.let { farmNameById[it] }
+            val prefix = if (farm == null && fName != null) "$fName • " else ""
+            entries.add(
+                FarmLandReportEntry(
+                    date = act.date,
+                    source = "Activity",
+                    label = "$prefix${act.activityType}${crop?.let { " (${it.cropName})" }.orEmpty()}",
+                    amount = -act.cost,
+                    detail = act.notes
+                )
+            )
+        }
+        relevantGroupLabour
+            .filter { it.linkedTxId == null || it.linkedTxId !in linkedTxIds }
+            .forEach { g ->
+                val prefix = if (farm == null) farmNameById[g.farmId]?.let { "$it • " }.orEmpty() else ""
+                entries.add(
+                    FarmLandReportEntry(
+                        date = g.date,
+                        source = "Farm Labour",
+                        label = "$prefix${g.groupLeaderName} (${g.headcount} workers)",
+                        amount = -g.totalDailyWage,
+                        detail = listOf(g.activityType, g.notes).filter { it.isNotBlank() }.joinToString(" • ")
+                    )
+                )
+            }
+        relevantDailyLogs
+            .filter { it.advancePaid > 0.0 && (it.linkedTxId == null || it.linkedTxId !in linkedTxIds) }
+            .forEach { log ->
+                val wName = workerNameById[log.workerId] ?: "Worker"
+                val prefix = if (farm == null) log.farmId?.let { farmNameById[it] }?.let { "$it • " }.orEmpty() else ""
+                entries.add(
+                    FarmLandReportEntry(
+                        date = log.date,
+                        source = "Daily Labour",
+                        label = "$prefix$wName",
+                        amount = -log.advancePaid,
+                        detail = listOf(log.activityType, log.notes).filter { it.isNotBlank() }.joinToString(" • ")
+                    )
+                )
+            }
+
+        return FarmLandReportData(
+            farm = farm,
+            periodLabel = periodLabel,
+            totalIncome = totalIncome,
+            txExpense = txExpense,
+            activityExpense = activityExpense,
+            labourExpense = labourExpense,
+            totalExpense = totalExpense,
+            rawNetProfit = rawNetProfit,
+            shareAdjustedNetProfit = shareAdjustedNet,
+            totalYieldQuintals = relevantCrops.sumOf { it.yieldQuintals },
+            activeCrops = relevantCrops,
+            entries = entries.sortedByDescending { com.farm.hisab.ui.components.toIsoDateYyyyMmDd(it.date) }
+        )
+    }
+
+    fun shareFarmLandPdf(context: Context, data: FarmLandReportData) {
+        val file = buildFarmLandPdfFile(context, data)
+        shareFile(context, file, "application/pdf", "Share Farm Land Report PDF")
+    }
+
+    fun downloadFarmLandPdf(context: Context, data: FarmLandReportData) {
+        val file = buildFarmLandPdfFile(context, data)
+        saveToDownloads(context, file, "application/pdf")
+    }
+
+    private fun buildFarmLandPdfFile(context: Context, data: FarmLandReportData): File {
+        val doc = PdfDocument()
+        val pageWidth = 595
+        val pageHeight = 842
+        val margin = 36f
+        val contentWidth = pageWidth - margin * 2
+
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#235D3A"); textSize = 16f; isFakeBoldText = true
+        }
+        val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#181D24"); textSize = 11f; isFakeBoldText = true
+        }
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#181D24"); textSize = 9.5f
+        }
+        val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#68707A"); textSize = 8.5f
+        }
+        val greenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#1E7B47"); textSize = 9.5f; isFakeBoldText = true
+        }
+        val redPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#B84A22"); textSize = 9.5f; isFakeBoldText = true
+        }
+        val headerBg = Paint().apply { color = Color.parseColor("#F2ECE1") }
+        val linePaint = Paint().apply { color = Color.parseColor("#E6DFD2"); strokeWidth = 0.8f }
+
+        var pageNum = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+        var canvas = page.canvas
+        var y = 44f
+
+        fun nextPage() {
+            canvas.drawText("Generated offline by FarmHisab • Page $pageNum", margin, pageHeight - 20f, mutedPaint)
+            doc.finishPage(page)
+            pageNum++
+            page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+            canvas = page.canvas
+            y = 44f
+        }
+
+        fun ensureSpace(needed: Float) {
+            if (y + needed > pageHeight - 40f) nextPage()
+        }
+
+        val farmTitle = data.farm?.name ?: "All Farm Lands"
+        canvas.drawText("FarmHisab — Farm Land Report", margin, y, titlePaint)
+        y += 18f
+        canvas.drawText(farmTitle, margin, y, headingPaint)
+        y += 14f
+        val profile = data.farm?.let {
+            val tenureLabel = if (it.tenure == "Shared") "Shared (${it.sharePercent}%)" else it.tenure
+            listOf(it.area, it.location, tenureLabel).filter { s -> s.isNotBlank() }.joinToString(" • ")
+        } ?: "${data.activeCrops.size} active crop seasons"
+        canvas.drawText("$profile • Period: ${data.periodLabel}", margin, y, mutedPaint)
+        y += 16f
+
+        // Summary box
+        canvas.drawRect(margin, y, margin + contentWidth, y + 66f, headerBg)
+        canvas.drawText("Total Income: ₹${data.totalIncome.toInt()}", margin + 10f, y + 18f, greenPaint)
+        canvas.drawText("Total Expenses: ₹${data.totalExpense.toInt()}", margin + 200f, y + 18f, redPaint)
+        canvas.drawText("Yield: ${String.format(Locale.US, "%.1f", data.totalYieldQuintals)} qtl", margin + 400f, y + 18f, headingPaint)
+        canvas.drawText("Transactions: ₹${data.txExpense.toInt()}  •  Activities: ₹${data.activityExpense.toInt()}  •  Extra Labour: ₹${data.labourExpense.toInt()}", margin + 10f, y + 36f, mutedPaint)
+        val netLabel = if (data.farm?.tenure == "Shared") {
+            "Net P/L (Raw ₹${data.rawNetProfit.toInt()} • Share ${data.farm.sharePercent}%): ₹${data.shareAdjustedNetProfit.toInt()}"
+        } else {
+            "Net Profit / Loss: ₹${data.shareAdjustedNetProfit.toInt()}"
+        }
+        canvas.drawText(netLabel, margin + 10f, y + 54f, if (data.shareAdjustedNetProfit >= 0) greenPaint else redPaint)
+        y += 84f
+
+        if (data.activeCrops.isNotEmpty()) {
+            canvas.drawText("Active Crops", margin, y, headingPaint)
+            y += 14f
+            data.activeCrops.forEach { crop ->
+                ensureSpace(16f)
+                val cropMeta = listOf(crop.seasonName, crop.sowingDate.takeIf { it.isNotBlank() }?.let { "Sown $it" }).filterNotNull().filter { it.isNotBlank() }.joinToString(" • ")
+                canvas.drawText("• ${crop.cropName}${if (cropMeta.isNotBlank()) " — $cropMeta" else ""}", margin + 6f, y, bodyPaint)
+                y += 14f
+            }
+            y += 8f
+        }
+
+        // Detailed entries table
+        ensureSpace(40f)
+        canvas.drawRect(margin, y, margin + contentWidth, y + 18f, headerBg)
+        canvas.drawText("Date", margin + 6f, y + 12f, headingPaint)
+        canvas.drawText("Type", margin + 80f, y + 12f, headingPaint)
+        canvas.drawText("Particulars", margin + 155f, y + 12f, headingPaint)
+        canvas.drawText("Amount", margin + contentWidth - 65f, y + 12f, headingPaint)
+        y += 28f
+
+        if (data.entries.isEmpty()) {
+            canvas.drawText("No farm land entries found for this period.", margin + 6f, y, mutedPaint)
+        } else {
+            data.entries.forEach { entry ->
+                ensureSpace(18f)
+                canvas.drawText(entry.date.take(10), margin + 6f, y, mutedPaint)
+                canvas.drawText(entry.source.take(12), margin + 80f, y, bodyPaint)
+                val desc = if (entry.detail.isNotBlank()) "${entry.label} — ${entry.detail}" else entry.label
+                canvas.drawText(desc.take(44), margin + 155f, y, bodyPaint)
+                val amtStr = when {
+                    entry.amount > 0.0 -> "+₹${entry.amount.toInt()}"
+                    entry.amount < 0.0 -> "-₹${kotlin.math.abs(entry.amount).toInt()}"
+                    else -> "No cost"
+                }
+                val amtPaint = when {
+                    entry.amount > 0.0 -> greenPaint
+                    entry.amount < 0.0 -> redPaint
+                    else -> mutedPaint
+                }
+                canvas.drawText(amtStr, margin + contentWidth - 65f, y, amtPaint)
+                y += 14f
+                canvas.drawLine(margin, y - 9f, margin + contentWidth, y - 9f, linePaint)
+            }
+        }
+
+        canvas.drawText("Generated offline by FarmHisab • Page $pageNum", margin, pageHeight - 20f, mutedPaint)
+        doc.finishPage(page)
+
+        val file = File(reportsDir(context), "FarmHisab_FarmLand_${safeFileName(farmTitle)}.pdf")
+        file.outputStream().use { doc.writeTo(it) }
+        doc.close()
+        return file
+    }
+
+    fun shareFarmLandCsv(context: Context, data: FarmLandReportData) {
+        val file = buildFarmLandCsvFile(context, data)
+        shareFile(context, file, "text/csv", "Share Farm Land Report CSV")
+    }
+
+    fun downloadFarmLandCsv(context: Context, data: FarmLandReportData) {
+        val file = buildFarmLandCsvFile(context, data)
+        saveToDownloads(context, file, "text/csv")
+    }
+
+    private fun buildFarmLandCsvFile(context: Context, data: FarmLandReportData): File {
+        val farmTitle = data.farm?.name ?: "All Farm Lands"
+        val sb = StringBuilder()
+        sb.append('\uFEFF')
+        sb.append("FarmHisab Farm Land Report\n")
+        sb.append("Farm Land,${sanitizeCsvCell(farmTitle)}\n")
+        sb.append("Period,${sanitizeCsvCell(data.periodLabel)}\n")
+        if (data.farm != null) {
+            sb.append("Area,${sanitizeCsvCell(data.farm.area)}\n")
+            sb.append("Tenure,${sanitizeCsvCell(data.farm.tenure)}\n")
+            sb.append("Share Percent,${data.farm.sharePercent}%\n")
+        }
+        sb.append("\nTotal Income,₹${data.totalIncome.toInt()}\n")
+        sb.append("Transaction Expenses,₹${data.txExpense.toInt()}\n")
+        sb.append("Activity Expenses,₹${data.activityExpense.toInt()}\n")
+        sb.append("Extra Labour Expenses,₹${data.labourExpense.toInt()}\n")
+        sb.append("Total Expenses,₹${data.totalExpense.toInt()}\n")
+        sb.append("Net P/L (Share Adjusted),₹${data.shareAdjustedNetProfit.toInt()}\n")
+        sb.append("Total Yield (qtl),${data.totalYieldQuintals}\n\n")
+        sb.append("Date,Source,Particulars,Amount,Notes\n")
+        data.entries.forEach { e ->
+            sb.append(
+                listOf(
+                    e.date,
+                    sanitizeCsvCell(e.source),
+                    sanitizeCsvCell(e.label),
+                    e.amount.toInt().toString(),
+                    sanitizeCsvCell(e.detail)
+                ).joinToString(",")
+            ).append('\n')
+        }
+        val file = File(reportsDir(context), "FarmHisab_FarmLand_${safeFileName(farmTitle)}.csv")
+        file.writeText(sb.toString(), Charsets.UTF_8)
+        return file
     }
 
     private fun shareFile(context: Context, file: File, mimeType: String, chooserTitle: String) {

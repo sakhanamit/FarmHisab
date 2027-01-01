@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -40,7 +39,7 @@ fun ContractsScreen(
         containerColor = CanvasBg,
         topBar = {
             TopAppBar(
-                title = { Text("Contract Farming", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary) },
+                title = { Text("Contract Farming", fontWeight = FontWeight.Bold, color = ForestPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

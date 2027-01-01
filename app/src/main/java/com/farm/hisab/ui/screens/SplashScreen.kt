@@ -93,7 +93,7 @@ fun AnimatedSplashScreen(onFinished: () -> Unit) {
             ) {
                 Text(
                     text = "FarmHisab",
-                    fontSize = 30.sp,
+                    fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.6).sp,
                     color = SlateInk

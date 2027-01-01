@@ -19,6 +19,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -320,7 +322,7 @@ private fun AppleHelloOnboardingHero(
             Text(
                 text = "FarmHisab",
                 color = Color(0xFFE6EDF5),
-                fontSize = 18.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.2.sp
             )
@@ -487,15 +489,15 @@ private fun AppleHelloOnboardingHero(
             ) {
                 Text(
                     text = "Welcome to",
-                    fontSize = 27.sp,
-                    fontFamily = FontFamily.Serif,
+                    fontSize = 32.sp,
+                    fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.Medium,
                     color = Color(0xFFD5E1EC)
                 )
                 Text(
                     text = "Farm Hisab",
-                    fontSize = 31.sp,
-                    fontFamily = FontFamily.Serif,
+                    fontSize = 32.sp,
+                    fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.ExtraBold,
                     color = skyBlue
                 )
@@ -517,7 +519,7 @@ private fun AppleHelloOnboardingHero(
                         Text(
                             text = word,
                             fontSize = sizes[idx],
-                            fontFamily = if (idx == 0) FontFamily.Serif else FontFamily.SansSerif,
+                            fontFamily = FontFamily.SansSerif,
                             fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
                             color = if (isHighlighted) creamGold else creamGold.copy(alpha = 0.72f),
                             textAlign = TextAlign.Center
@@ -572,7 +574,7 @@ private fun AppleHelloOnboardingHero(
                         contentColor = Color(0xFF0F172A)
                     )
                 ) {
-                    Text("Let's Begin", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Let's Begin", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -768,7 +770,8 @@ private fun LanguageAndThemeCard(
                 }
                 Switch(
                     checked = isDark,
-                    onCheckedChange = { checked -> onThemeModeChange(if (checked) "DARK" else "LIGHT") }
+                    onCheckedChange = { checked -> onThemeModeChange(if (checked) "DARK" else "LIGHT") },
+                    modifier = Modifier.semantics { contentDescription = "Toggle Dark Mode" }
                 )
             }
         }

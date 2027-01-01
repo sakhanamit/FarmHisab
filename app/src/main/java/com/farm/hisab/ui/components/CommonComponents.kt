@@ -80,6 +80,7 @@ fun AmbientGlassBackground(
     val greenGlow = AmbientGreenGlow
     val amberGlow = AmbientAmberGlow
     val tealGlow = AmbientTealGlow
+    val highlightGlow = AmbientHighlightGlow
 
     Box(modifier = modifier.fillMaxSize().background(bg)) {
         val orbModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -87,8 +88,8 @@ fun AmbientGlassBackground(
                 .fillMaxSize()
                 .graphicsLayer {
                     renderEffect = RenderEffect.createBlurEffect(
-                        90f,
-                        90f,
+                        115f,
+                        115f,
                         Shader.TileMode.CLAMP
                     ).asComposeRenderEffect()
                 }
@@ -104,31 +105,41 @@ fun AmbientGlassBackground(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(greenGlow, Color.Transparent),
-                    center = Offset(w * 0.90f, h * 0.10f),
-                    radius = w * 0.68f
+                    center = Offset(w * 0.88f, h * 0.08f),
+                    radius = w * 0.72f
                 ),
-                radius = w * 0.68f,
-                center = Offset(w * 0.90f, h * 0.10f)
+                radius = w * 0.72f,
+                center = Offset(w * 0.88f, h * 0.08f)
+            )
+            // Upper-left luminous highlight behind hero card for frosted glass refraction
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(highlightGlow, Color.Transparent),
+                    center = Offset(w * 0.22f, h * 0.14f),
+                    radius = w * 0.56f
+                ),
+                radius = w * 0.56f,
+                center = Offset(w * 0.22f, h * 0.14f)
             )
             // Mid-left warm sunlit amber glow
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(amberGlow, Color.Transparent),
-                    center = Offset(w * 0.08f, h * 0.44f),
-                    radius = w * 0.58f
+                    center = Offset(w * 0.06f, h * 0.46f),
+                    radius = w * 0.62f
                 ),
-                radius = w * 0.58f,
-                center = Offset(w * 0.08f, h * 0.44f)
+                radius = w * 0.62f,
+                center = Offset(w * 0.06f, h * 0.46f)
             )
             // Bottom-center muted sage/teal glow behind floating nav bar
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(tealGlow, Color.Transparent),
-                    center = Offset(w * 0.58f, h * 0.88f),
-                    radius = w * 0.62f
+                    center = Offset(w * 0.56f, h * 0.90f),
+                    radius = w * 0.68f
                 ),
-                radius = w * 0.62f,
-                center = Offset(w * 0.58f, h * 0.88f)
+                radius = w * 0.68f,
+                center = Offset(w * 0.56f, h * 0.90f)
             )
         }
 
@@ -144,18 +155,24 @@ fun LedgerCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val defaultCard = CardSurface
-    val resolvedColor = if (containerColor == defaultCard) GlassCardSurface else containerColor
+    val isGlass = containerColor == defaultCard
+    val resolvedColor = if (isGlass) GlassCardSurface else containerColor
     val shape = RoundedCornerShape(GridSpacing.cardRadius)
     val glassBorderBrush = Brush.linearGradient(
-        colors = listOf(GlassBorder, CardBorder.copy(alpha = 0.55f))
+        colors = listOf(GlassBorder, CardBorder.copy(alpha = 0.40f))
     )
+    val specularBrush = if (isGlass) {
+        Brush.linearGradient(
+            colors = listOf(GlassHighlightTop, Color.Transparent, Color.Transparent)
+        )
+    } else null
     val baseModifier = modifier
         .fillMaxWidth()
         .shadow(
-            elevation = 8.dp,
+            elevation = 12.dp,
             shape = shape,
-            ambientColor = ForestPrimary.copy(alpha = 0.08f),
-            spotColor = Color.Black.copy(alpha = 0.06f)
+            ambientColor = ForestPrimary.copy(alpha = 0.10f),
+            spotColor = Color.Black.copy(alpha = 0.07f)
         )
     val cardModifier = if (onClick != null) {
         baseModifier.clip(shape).clickable(onClick = onClick)
@@ -169,7 +186,12 @@ fun LedgerCard(
         border = BorderStroke(1.dp, glassBorderBrush),
         shadowElevation = 0.dp
     ) {
-        Column(content = content)
+        val innerModifier = if (specularBrush != null) {
+            Modifier.fillMaxWidth().background(specularBrush)
+        } else {
+            Modifier.fillMaxWidth()
+        }
+        Column(modifier = innerModifier, content = content)
     }
 }
 
@@ -249,7 +271,7 @@ fun AttendanceSegmentedRow(
                     text = label,
                     color = fg,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
+                    fontSize = 12.sp
                 )
             }
         }
@@ -455,7 +477,7 @@ fun MultiMonthSelectorCard(
                                     Text(
                                         text = MONTH_NAMES[idx],
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 13.sp,
+                                        fontSize = 12.sp,
                                         color = if (isSelected) Color.White else SlateInk
                                     )
                                 }
@@ -846,7 +868,7 @@ fun MiniCalendarDialog(
         shape = RoundedCornerShape(20.dp),
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Select Date (DD-MM-YYYY)", fontWeight = FontWeight.Bold, color = SlateInk, fontSize = 17.sp)
+                Text("Select Date (DD-MM-YYYY)", fontWeight = FontWeight.Bold, color = SlateInk, fontSize = 20.sp)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -863,7 +885,7 @@ fun MiniCalendarDialog(
                             modifier = Modifier.padding(vertical = 8.dp),
                             textAlign = TextAlign.Center,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             color = if (normalizedInitial == todayStr) Color.White else ForestPrimary
                         )
                     }
@@ -879,7 +901,7 @@ fun MiniCalendarDialog(
                             modifier = Modifier.padding(vertical = 8.dp),
                             textAlign = TextAlign.Center,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             color = if (normalizedInitial == yesterdayStr) Color.White else SlateInk
                         )
                     }
@@ -933,7 +955,7 @@ fun MiniCalendarDialog(
                             text = d,
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MutedInk
                         )
@@ -976,7 +998,7 @@ fun MiniCalendarDialog(
                                     ) {
                                         Text(
                                             text = dayNum.toString(),
-                                            fontSize = 13.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
                                             color = when {
                                                 isSelected -> Color.White
@@ -1227,7 +1249,7 @@ fun GlobalMonthPill(
         ) {
             Text(
                 text = formatYearMonthLabel(yearMonth),
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = SlateInk,
                 maxLines = 1,
@@ -1275,15 +1297,26 @@ fun CompactFarmPlotCard(
         cropName?.takeIf { it.isNotBlank() }
     ).joinToString(" • ").ifBlank { "No active crop" }
 
+    val cardShape = RoundedCornerShape(GridSpacing.cardRadius)
     Surface(
         modifier = modifier
             .height(152.dp)
-            .shadow(4.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.08f))
-            .clip(RoundedCornerShape(18.dp))
+            .shadow(
+                elevation = 10.dp,
+                shape = cardShape,
+                ambientColor = ForestPrimary.copy(alpha = 0.12f),
+                spotColor = Color.Black.copy(alpha = 0.08f)
+            )
+            .clip(cardShape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
+        shape = cardShape,
         color = Color(0xFFDDE6E1),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.85f)),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                colors = listOf(Color.White.copy(alpha = 0.92f), Color.White.copy(alpha = 0.35f))
+            )
+        ),
         shadowElevation = 0.dp
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1325,7 +1358,7 @@ fun CompactFarmPlotCard(
                         Text(
                             text = "#$index",
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                             maxLines = 1,
@@ -1369,7 +1402,7 @@ fun CompactFarmPlotCard(
                         Text(
                             text = if (isProfit) "Net Profit" else "Net Loss",
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
                             maxLines = 1
@@ -1454,7 +1487,7 @@ fun FarmCardFormDialog(
                         modifier = Modifier.size(34.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("✕", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                            Text("✕", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                         }
                     }
                 }
@@ -1508,7 +1541,7 @@ fun FarmCardFormDialog(
                             onClick = onSecondaryAction,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(secondaryActionText, color = AbsentRed, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(secondaryActionText, color = AbsentRed, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                     }
                 }

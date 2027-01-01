@@ -59,9 +59,9 @@ fun LedgerHubScreen(
         ) {
             Text(
                 text = strings.navKhata,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
                 fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
+                fontSize = 20.sp,
                 color = ForestPrimary,
                 maxLines = 1,
                 softWrap = false,

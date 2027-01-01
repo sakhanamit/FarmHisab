@@ -629,3 +629,25 @@ object CropCycleEvaluator {
         AppLanguage.EN -> "Farm"
     }
 }
+
+/**
+ * Computes a crop-aware stage label using the crop's template harvest threshold
+ * (e.g., Sugarcane ~270 days, Wheat ~120 days, Mustard ~110 days, Moong ~60 days)
+ * rather than assuming all crops enter Harvesting at Day 90.
+ */
+fun computeCropStageLabel(
+    crop: CropSeason?,
+    referenceMillis: Long = System.currentTimeMillis()
+): String {
+    if (crop == null) return "Idle"
+    if (crop.yieldQuintals > 0.0) return "Harvesting"
+    if (crop.sowingDate.isBlank()) return "Active"
+    val days = SmartAlertsEngine.calculateCropDays(crop.sowingDate, referenceMillis) ?: return "Active"
+    val template = CropCycleTemplates.templateForCrop(crop.cropName)
+    val harvestDay = template?.stageThresholds?.lastOrNull()?.day ?: 90
+    return when {
+        days >= harvestDay -> "Harvesting"
+        days <= 25 -> "Sowing"
+        else -> "Growing"
+    }
+}

@@ -73,6 +73,7 @@ fun LandingScreen(
     val transactions by viewModel.unfilteredActiveTransactions.collectAsState()
     val cropSummaries by viewModel.cropProfitSummaries.collectAsState()
     val farms by viewModel.farms.collectAsState()
+    val activities by viewModel.activities.collectAsState()
     val context = LocalContext.current
 
     var showBookMenu by remember { mutableStateOf(false) }
@@ -153,6 +154,7 @@ fun LandingScreen(
         transactions = transactions,
         cropSummaries = cropSummaries,
         farms = farms,
+        activities = activities,
         activeBook = activeBook,
         books = books,
         strings = strings,
@@ -177,13 +179,14 @@ fun LandingScreen(
             }
         },
         onDismissAlert = { id -> dismissedAlertIds = FarmBookPrefs.dismissAlert(context, id) },
+        onDismissAllAlerts = { ids -> dismissedAlertIds = FarmBookPrefs.dismissAlerts(context, ids) },
         onRestoreAllAlerts = { dismissedAlertIds = FarmBookPrefs.clearDismissedAlerts(context) },
         onMarkAlertDone = { alert ->
             if (alert.id.contains("_scouting_")) {
                 val cropId = alert.id.removePrefix("crop_").substringBefore("_scouting_").toIntOrNull()
                 if (cropId != null) viewModel.setCropFieldScouted(cropId, true)
             }
-            dismissedAlertIds = FarmBookPrefs.dismissAlert(context, alert.id)
+            dismissedAlertIds = FarmBookPrefs.markAlertCompleted(context, alert.id)
             android.widget.Toast.makeText(context, "${alert.title} ✓", android.widget.Toast.LENGTH_SHORT).show()
         },
         onQuickAdd = { quickAddType = it },
@@ -226,6 +229,7 @@ fun LandingScreenContent(
     transactions: List<FarmTransaction>,
     cropSummaries: List<CropProfitSummary>,
     farms: List<FarmPlot>,
+    activities: List<FarmActivity> = emptyList(),
     activeBook: String,
     books: List<String>,
     strings: AppStrings,
@@ -241,6 +245,7 @@ fun LandingScreenContent(
     isRefreshingWeather: Boolean = false,
     onRefreshWeather: () -> Unit = {},
     onDismissAlert: (String) -> Unit = {},
+    onDismissAllAlerts: (List<String>) -> Unit = {},
     onRestoreAllAlerts: () -> Unit = {},
     onMarkAlertDone: (SmartAlert) -> Unit = {},
     onQuickAdd: (String) -> Unit = {},
@@ -337,7 +342,7 @@ fun LandingScreenContent(
                         Text(
                             text = strings.appName,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 17.sp,
+                            fontSize = 20.sp,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
@@ -398,13 +403,13 @@ fun LandingScreenContent(
                             modifier = Modifier.size(21.dp)
                         )
                     }
-                    val alertCount = smartAlerts.size + pendingTransactions.size + labourDueCount
+                    val alertCount = smartAlerts.size
                     if (alertCount > 0) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .offset(x = (-1).dp, y = 1.dp)
-                                .size(15.dp)
+                                .offset(x = 1.dp, y = (-1).dp)
+                                .size(18.dp)
                                 .clip(CircleShape)
                                 .background(AbsentRed),
                             contentAlignment = Alignment.Center
@@ -412,8 +417,8 @@ fun LandingScreenContent(
                             Text(
                                 text = if (alertCount > 9) "9+" else alertCount.toString(),
                                 color = Color.White,
-                                fontSize = 8.sp,
-                                lineHeight = 8.sp,
+                                fontSize = 12.sp,
+                                lineHeight = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 softWrap = false
@@ -549,7 +554,7 @@ fun LandingScreenContent(
                                     ) {
                                         Text(
                                             text = activeBook,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = Color.White,
                                             maxLines = 1,
@@ -825,7 +830,7 @@ fun LandingScreenContent(
                         ) {
                             Icon(Icons.Default.Landscape, contentDescription = null, tint = Color(0xFF1B4332), modifier = Modifier.size(17.dp))
                         }
-                        Text(strings.navMyCrops, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF18201B), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(strings.navMyCrops, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF18201B), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Box(
@@ -850,7 +855,7 @@ fun LandingScreenContent(
                         ) {
                             Icon(Icons.Default.Group, contentDescription = null, tint = Color(0xFF8C5811), modifier = Modifier.size(17.dp))
                         }
-                        Text("Log Labour", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF18201B), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Log Labour", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF18201B), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -890,7 +895,7 @@ fun LandingScreenContent(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(Icons.Default.Notifications, contentDescription = null, tint = Color(0xFF18201B), modifier = Modifier.size(18.dp))
-                                Text("Pending Alerts", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF18201B))
+                                Text("Pending Alerts", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF18201B))
                             }
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
@@ -899,7 +904,7 @@ fun LandingScreenContent(
                                 Text(
                                     text = "${pendingTransactions.size + labourDueCount} Due",
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color.White,
                                     maxLines = 1
@@ -926,7 +931,7 @@ fun LandingScreenContent(
                                         Text(
                                             text = "${pendingTransactions.size} Pending • $topPendingCategory",
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
+                                            fontSize = 15.sp,
                                             color = Color(0xFF18201B),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -968,7 +973,7 @@ fun LandingScreenContent(
                                         Text(
                                             text = "$labourDueCount Labour ${if (labourDueCount == 1) "Due" else "Dues"} • ${com.farm.hisab.ui.components.formatInr(labourDueAmount)}",
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
+                                            fontSize = 15.sp,
                                             color = Color(0xFF18201B),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -1020,7 +1025,7 @@ fun LandingScreenContent(
                         ) {
                             Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = Color(0xFF18201B), modifier = Modifier.size(16.dp))
                         }
-                        Text(strings.navParties, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF18201B), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(strings.navParties, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF18201B), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Box(
@@ -1042,7 +1047,7 @@ fun LandingScreenContent(
                         ) {
                             Icon(Icons.Default.Assessment, contentDescription = null, tint = Color(0xFF18201B), modifier = Modifier.size(16.dp))
                         }
-                        Text(strings.navReports, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF18201B), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(strings.navReports, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF18201B), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1058,7 +1063,7 @@ fun LandingScreenContent(
                 Text(
                     text = strings.activeFarmPlots,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
+                    fontSize = 20.sp,
                     color = SlateInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1067,7 +1072,7 @@ fun LandingScreenContent(
                 Text(
                     text = strings.viewAll,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     color = ForestPrimary,
                     modifier = Modifier.clickable { onNavigateTab(2) }.padding(horizontal = 4.dp, vertical = 2.dp)
                 )
@@ -1104,25 +1109,16 @@ fun LandingScreenContent(
                         ) {
                             rowItems.forEach { (index, farm) ->
                                 val farmTx = transactions.filter { it.farmId == farm.id }
-                                val rawProfit = farmTx.filter { it.type == "INCOME" }.sumOf { it.totalAmount } -
-                                    farmTx.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount }
-                                val profit = shareAdjustedAmount(rawProfit, farm)
                                 val farmCrops = activeCrops.filter { it.crop.farmId == farm.id }.map { it.crop }
+                                val farmCropIds = farmCrops.map { it.id }.toSet()
+                                val activityCost = activities.filter { it.cropSeasonId in farmCropIds }.sumOf { it.cost }
+                                val rawProfit = farmTx.filter { it.type == "INCOME" }.sumOf { it.totalAmount } -
+                                    farmTx.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount } -
+                                    activityCost
+                                val profit = shareAdjustedAmount(rawProfit, farm)
                                 val primaryCrop = farmCrops.firstOrNull()
                                 val totalYield = farmCrops.sumOf { it.yieldQuintals }
-                                val stageLabel = when {
-                                    primaryCrop == null -> "Idle"
-                                    primaryCrop.yieldQuintals > 0.0 -> "Harvesting"
-                                    primaryCrop.sowingDate.isNotBlank() -> {
-                                        val days = SmartAlertsEngine.calculateCropDays(primaryCrop.sowingDate)
-                                        when {
-                                            days != null && days >= 90 -> "Harvesting"
-                                            days != null && days <= 25 -> "Sowing"
-                                            else -> "Growing"
-                                        }
-                                    }
-                                    else -> "Active"
-                                }
+                                val stageLabel = computeCropStageLabel(primaryCrop)
                                 CompactFarmPlotCard(
                                     index = index + 1,
                                     farm = farm,
@@ -1156,10 +1152,10 @@ fun LandingScreenContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(strings.recentActivity, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
+                        Text(strings.recentActivity, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = SlateInk)
                         Text(
                             text = strings.ledgerArrow,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = ForestPrimary,
                             modifier = Modifier.clickable { onNavigateTab(1) }
@@ -1228,7 +1224,7 @@ fun LandingScreenContent(
                                         modifier = Modifier.weight(1f),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Text(alert.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SlateInk)
+                                        Text(alert.title, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = SlateInk)
                                         Text(alert.message, style = MaterialTheme.typography.bodySmall, color = MutedInk)
                                         if (alert.id.startsWith("crop_")) {
                                             Surface(
@@ -1242,7 +1238,7 @@ fun LandingScreenContent(
                                                 Text(
                                                     text = "✓ ${strings.markDone}",
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = PresentGreen
                                                 )
@@ -1272,7 +1268,7 @@ fun LandingScreenContent(
     }
 
     if (showNotificationCenter) {
-        val activeIds = smartAlerts.map { it.id }.toSet()
+        val dismissedCount = (allSmartAlerts.size - smartAlerts.size).coerceAtLeast(0)
         AlertDialog(
             onDismissRequest = { showNotificationCenter = false },
             containerColor = CardSurface,
@@ -1287,18 +1283,48 @@ fun LandingScreenContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Default.Notifications, contentDescription = null, tint = ForestPrimary)
-                        Text("Notifications (${smartAlerts.size})", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = SlateInk)
+                        Text("Notifications (${smartAlerts.size})", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = SlateInk)
                     }
-                    if (allSmartAlerts.size > smartAlerts.size) {
-                        TextButton(onClick = { onRestoreAllAlerts() }) {
-                            Text("Show All", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ForestPrimary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (smartAlerts.isNotEmpty()) {
+                            TextButton(
+                                onClick = { onDismissAllAlerts(smartAlerts.map { it.id }) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                Text("Clear All", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AbsentRed)
+                            }
+                        } else if (dismissedCount > 0) {
+                            TextButton(
+                                onClick = { onRestoreAllAlerts() },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                Text("Show All", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ForestPrimary)
+                            }
                         }
                     }
                 }
             },
             text = {
-                if (allSmartAlerts.isEmpty()) {
-                    Text("No daily smart notifications right now.", style = MaterialTheme.typography.bodyMedium, color = MutedInk)
+                if (smartAlerts.isEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = if (dismissedCount > 0) {
+                                "All caught up! $dismissedCount notification${if (dismissedCount == 1) "" else "s"} cleared."
+                            } else {
+                                "No daily smart notifications right now."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MutedInk
+                        )
+                        if (dismissedCount > 0) {
+                            TextButton(
+                                onClick = { onRestoreAllAlerts() },
+                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                            ) {
+                                Text("Restore cleared notifications", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ForestPrimary)
+                            }
+                        }
+                    }
                 } else {
                     Column(
                         modifier = Modifier
@@ -1307,12 +1333,11 @@ fun LandingScreenContent(
                             .verticalScroll(androidx.compose.foundation.rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        allSmartAlerts.forEach { alert ->
-                            val isActive = alert.id in activeIds
+                        smartAlerts.forEach { alert ->
                             val isWarn = alert.severity == AlertSeverity.WARNING
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isActive && isWarn) AmberTint else if (isActive) SubtleSurface else SubtleSurface.copy(alpha = 0.45f),
+                                color = if (isWarn) AmberTint else SubtleSurface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -1328,20 +1353,18 @@ fun LandingScreenContent(
                                             text = alert.title,
                                             modifier = Modifier.weight(1f),
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = if (isActive) SlateInk else MutedInk
+                                            fontSize = 12.sp,
+                                            color = SlateInk
                                         )
-                                        if (isActive) {
-                                            IconButton(
-                                                onClick = { onDismissAlert(alert.id) },
-                                                modifier = Modifier.size(24.dp)
-                                            ) {
-                                                Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = MutedInk, modifier = Modifier.size(16.dp))
-                                            }
+                                        IconButton(
+                                            onClick = { onDismissAlert(alert.id) },
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = MutedInk, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                     Text(alert.message, style = MaterialTheme.typography.bodySmall, color = MutedInk)
-                                    if (isActive && alert.id.startsWith("crop_")) {
+                                    if (alert.id.startsWith("crop_")) {
                                         TextButton(
                                             onClick = { onMarkAlertDone(alert) },
                                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
@@ -1350,6 +1373,14 @@ fun LandingScreenContent(
                                         }
                                     }
                                 }
+                            }
+                        }
+                        if (dismissedCount > 0) {
+                            TextButton(
+                                onClick = { onRestoreAllAlerts() },
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                            ) {
+                                Text("Show $dismissedCount cleared notification${if (dismissedCount == 1) "" else "s"}", fontSize = 12.sp, color = MutedInk)
                             }
                         }
                     }
@@ -1437,7 +1468,7 @@ private fun EditorialQuickTile(
                 }
                 Text(
                     text = label,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = SlateInk,
                     maxLines = 1,

@@ -23,34 +23,44 @@ object GridSpacing {
     val sm = 16.dp
     val md = 24.dp
     val lg = 32.dp
+    val screenPadding = 16.dp
+    val sectionGap = 16.dp
+    val cardPadding = 16.dp
     val cardRadius = 24.dp
     val tileRadius = 16.dp
+    val pillRadius = 999.dp
 }
 
-// Synced with Figma "FarmHisab Tokens" & "FarmHisab Dark Tokens" + Glassmorphism tokens
+// Synced with Figma "FarmHisab Tokens" & "FarmHisab Dark Tokens" + Layered Glassmorphism tokens
 val CanvasBg: Color
-    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF0F141A) else Color(0xFFFAF7F2)
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF0F141A) else Color(0xFFF8F5EE)
 
 val CardSurface: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF18202A) else Color(0xFFFFFFFF)
 
 val GlassCardSurface: Color
-    @Composable get() = if (LocalIsDarkTheme.current) Color(0xB818222E) else Color(0xBAFFFFFF)
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0xA6192330) else Color(0xB3FFFFFF)
+
+val GlassHighlightTop: Color
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0x2EFFFFFF) else Color(0xEEFFFFFF)
 
 val GlassCardElevated: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xCC1E2936) else Color(0xD9FFFFFF)
 
 val GlassBorder: Color
-    @Composable get() = if (LocalIsDarkTheme.current) Color(0x28FFFFFF) else Color(0xE0FFFFFF)
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0x38FFFFFF) else Color(0xF0FFFFFF)
 
 val AmbientGreenGlow: Color
-    @Composable get() = if (LocalIsDarkTheme.current) Color(0x2E52B788) else Color(0x28235D3A)
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0x3D52B788) else Color(0x33235D3A)
 
 val AmbientAmberGlow: Color
-    @Composable get() = if (LocalIsDarkTheme.current) Color(0x22F5B841) else Color(0x22D99B26)
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0x2EF5B841) else Color(0x2AD99B26)
 
 val AmbientTealGlow: Color
-    @Composable get() = if (LocalIsDarkTheme.current) Color(0x1E2DD4BF) else Color(0x1C1E7B47)
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0x2B2DD4BF) else Color(0x261E7B47)
+
+val AmbientHighlightGlow: Color
+    @Composable get() = if (LocalIsDarkTheme.current) Color(0x1694A3B8) else Color(0x4DFFFFFF)
 
 val CardBorder: Color
     @Composable get() = if (LocalIsDarkTheme.current) Color(0xFF2C3847) else Color(0xFFE6DFD2)
@@ -240,10 +250,10 @@ private val DarkEditorialColorScheme = darkColorScheme(
     onPrimaryContainer = Color(0xFFE8F3EC),
     secondary = Color(0xFFF0B43B),
     onSecondary = Color(0xFF1A1F24),
-    background = Color(0xFF11161C),
-    onBackground = Color(0xFFF2F4F8),
-    surface = Color(0xFF1B222B),
-    onSurface = Color(0xFFF2F4F8),
+    background = Color(0xFF0F141A),
+    onBackground = Color(0xFFF2F5F9),
+    surface = Color(0xFF18202A),
+    onSurface = Color(0xFFF2F5F9),
     surfaceVariant = Color(0xFF242D38),
     onSurfaceVariant = Color(0xFFA0AAB6),
     outline = Color(0xFF2D3744),

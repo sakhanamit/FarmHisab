@@ -117,6 +117,17 @@ object CropCycleNotificationDispatcher {
         }
     }
 
+    private const val NOTIFICATION_TAG_ID = 4100
+
+    fun cancelAlertNotifications(context: Context, alertIds: Collection<String>) {
+        if (alertIds.isEmpty()) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        alertIds.forEach { id ->
+            manager.cancel(id, NOTIFICATION_TAG_ID)
+            manager.cancel(id.hashCode()) // clear any legacy notification posted before tag migration
+        }
+    }
+
     fun evaluateAndNotify(context: Context, forceWeatherRefresh: Boolean = false): Int {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -150,7 +161,7 @@ object CropCycleNotificationDispatcher {
             if (weather.rainExpected) {
                 alerts.add(
                     CropMilestoneAlert(
-                        notificationId = "weather_rain_$cropTarget",
+                        notificationId = "live_weather_rain",
                         cropId = 0,
                         cropName = cropTarget,
                         farmName = "",
@@ -167,7 +178,7 @@ object CropCycleNotificationDispatcher {
             if (weather.frostRisk) {
                 alerts.add(
                     CropMilestoneAlert(
-                        notificationId = "weather_frost_$cropTarget",
+                        notificationId = "live_weather_frost",
                         cropId = 0,
                         cropName = cropTarget,
                         farmName = "",
@@ -184,7 +195,7 @@ object CropCycleNotificationDispatcher {
             if (weather.maxTempC >= 40.0) {
                 alerts.add(
                     CropMilestoneAlert(
-                        notificationId = "weather_heat_$cropTarget",
+                        notificationId = "live_weather_heat",
                         cropId = 0,
                         cropName = cropTarget,
                         farmName = "",
@@ -209,12 +220,15 @@ object CropCycleNotificationDispatcher {
         } else {
             mutableSetOf()
         }
+        val dismissedOrCompleted = FarmBookPrefs.getDismissedAlertIds(context)
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         var sentCount = 0
 
         alerts.forEachIndexed { idx, alert ->
-            if (alert.notificationId in alreadySent) return@forEachIndexed
+            if (alert.notificationId in alreadySent || alert.notificationId in dismissedOrCompleted) {
+                return@forEachIndexed
+            }
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -227,7 +241,7 @@ object CropCycleNotificationDispatcher {
             )
 
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_stat_farmhisab)
                 .setContentTitle(alert.title)
                 .setContentText(alert.message)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(alert.message))
@@ -236,7 +250,7 @@ object CropCycleNotificationDispatcher {
                 .setContentIntent(contentPendingIntent)
                 .build()
 
-            manager.notify(alert.notificationId.hashCode(), notification)
+            manager.notify(alert.notificationId, NOTIFICATION_TAG_ID, notification)
             alreadySent.add(alert.notificationId)
             sentCount++
         }

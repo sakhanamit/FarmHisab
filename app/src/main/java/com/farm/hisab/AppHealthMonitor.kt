@@ -57,22 +57,54 @@ object AppHealthMonitor {
 
     private val lock = Any()
     private val buffer = HealthEventBuffer(MAX_ENTRIES)
+    private var hydrated = false
 
-    fun recordEvent(context: Context, component: String, status: String, detail: String) {
+    private fun hydrateIfNeeded(context: Context) {
+        if (hydrated) return
+        hydrated = true
+        val raw = context.getSharedPreferences(HEALTH_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_EVENTS, "")
+            .orEmpty()
+        if (raw.isBlank()) return
+        raw.lineSequence().forEach { line ->
+            val parts = line.split("|", limit = 4)
+            if (parts.size == 4) {
+                buffer.record(
+                    component = parts[1],
+                    status = parts[2],
+                    detail = parts[3],
+                    timestamp = parts[0]
+                )
+            }
+        }
+    }
+
+    fun recordEvent(
+        context: Context,
+        component: String,
+        status: String,
+        detail: String,
+        synchronous: Boolean = false
+    ) {
         val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         synchronized(lock) {
+            hydrateIfNeeded(context)
             buffer.record(component, status, detail, ts)
             val serialized = buffer.snapshot().joinToString("\n") {
                 "${it.timestamp}|${it.component}|${it.status}|${it.detail}"
             }
-            val prefs = context.getSharedPreferences(HEALTH_PREFS, Context.MODE_PRIVATE).edit()
-            prefs.putString(KEY_EVENTS, serialized)
+            val editor = context.getSharedPreferences(HEALTH_PREFS, Context.MODE_PRIVATE).edit()
+            editor.putString(KEY_EVENTS, serialized)
             when (component) {
-                "DATABASE" -> prefs.putString(KEY_LAST_DB_STATUS, status)
-                "BACKUP" -> prefs.putString(KEY_LAST_BACKUP_STATUS, status)
-                "DRIVE_SYNC" -> prefs.putString(KEY_LAST_DRIVE_STATUS, status)
+                "DATABASE" -> editor.putString(KEY_LAST_DB_STATUS, status)
+                "BACKUP" -> editor.putString(KEY_LAST_BACKUP_STATUS, status)
+                "DRIVE_SYNC" -> editor.putString(KEY_LAST_DRIVE_STATUS, status)
             }
-            prefs.apply()
+            if (synchronous) {
+                editor.commit()
+            } else {
+                editor.apply()
+            }
         }
     }
 
@@ -86,7 +118,7 @@ object AppHealthMonitor {
     fun getLastStatuses(context: Context): Map<String, String> {
         val prefs = context.getSharedPreferences(HEALTH_PREFS, Context.MODE_PRIVATE)
         return mapOf(
-            "db_version" to "5",
+            "db_version" to FarmDatabase.DATABASE_VERSION.toString(),
             "db_status" to (prefs.getString(KEY_LAST_DB_STATUS, "OK") ?: "OK"),
             "backup_status" to (prefs.getString(KEY_LAST_BACKUP_STATUS, "NONE") ?: "NONE"),
             "drive_status" to (prefs.getString(KEY_LAST_DRIVE_STATUS, "NONE") ?: "NONE")
@@ -103,7 +135,8 @@ object AppHealthMonitor {
                     appContext,
                     component = "APP",
                     status = "CRASH",
-                    detail = "${e.javaClass.simpleName}: ${e.message ?: "unknown"}"
+                    detail = "${e.javaClass.simpleName}: ${e.message ?: "unknown"}",
+                    synchronous = true
                 )
             } catch (_: Exception) {
                 // Never mask the original crash

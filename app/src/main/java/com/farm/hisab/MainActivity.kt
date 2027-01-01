@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.SystemBarStyle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -29,6 +30,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,7 +75,23 @@ class MainActivity : ComponentActivity() {
         CropCycleScheduler.scheduleDaily(this)
         runCatching { startService(Intent(this, CropCycleNotificationService::class.java)) }
         setContent {
-            var themeMode by remember { mutableStateOf(FarmBookPrefs.getThemeMode(this)) }
+            var themeMode by rememberSaveable { mutableStateOf(FarmBookPrefs.getThemeMode(this)) }
+            val useDark = when (themeMode) {
+                "DARK" -> true
+                "SYSTEM" -> isSystemInDarkTheme()
+                else -> false
+            }
+            SideEffect {
+                val barStyle = if (useDark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT
+                    )
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            }
             FarmHisabTheme(themeMode = themeMode) {
                 FarmHisabApp(
                     themeMode = themeMode,
@@ -106,17 +125,17 @@ fun FarmHisabApp(
     val detectedBackups = remember { BackupManager.detectAvailableBackups(context) }
     val appScope = rememberCoroutineScope()
 
-    var currentScreen by remember { mutableStateOf("SPLASH") }
-    var showSettingsCard by remember { mutableStateOf(false) }
-    var selectedFarmLedgerId by remember { mutableStateOf<Int?>(null) }
-    var farmsResetNonce by remember { mutableIntStateOf(0) }
-    var reportInitialBookMode by remember { mutableStateOf("FARM") }
-    var showAddWorkerDialog by remember { mutableStateOf(false) }
-    var showUpdateDialog by remember { mutableStateOf(false) }
-    var showBackupDialog by remember { mutableStateOf(false) }
-    var showLanguageDialog by remember { mutableStateOf(false) }
+    var currentScreen by rememberSaveable { mutableStateOf("SPLASH") }
+    var showSettingsCard by rememberSaveable { mutableStateOf(false) }
+    var selectedFarmLedgerId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var farmsResetNonce by rememberSaveable { mutableIntStateOf(0) }
+    var reportInitialBookMode by rememberSaveable { mutableStateOf("FARM") }
+    var showAddWorkerDialog by rememberSaveable { mutableStateOf(false) }
+    var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
+    var showBackupDialog by rememberSaveable { mutableStateOf(false) }
+    var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
     var reminderEnabled by remember { mutableStateOf(ReminderScheduler.isEnabled(context)) }
-    var promptedWeatherPerms by remember { mutableStateOf(false) }
+    var promptedWeatherPerms by rememberSaveable { mutableStateOf(FarmBookPrefs.hasPromptedWeatherPerms(context)) }
 
     val weatherPermissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -145,6 +164,7 @@ fun FarmHisabApp(
     LaunchedEffect(currentScreen) {
         if (currentScreen == "MAIN" && !promptedWeatherPerms) {
             promptedWeatherPerms = true
+            FarmBookPrefs.markWeatherPermsPrompted(context)
             val missing = mutableListOf<String>()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -311,74 +331,80 @@ fun FarmHisabApp(
             }
             "LABOUR" -> {
                 BackHandler { currentScreen = "MAIN" }
-                Scaffold(
-                    containerColor = CanvasBg,
-                    topBar = {
-                        TopAppBar(
-                            title = { Text(strings.navLabour, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary) },
-                            navigationIcon = {
-                                IconButton(onClick = { currentScreen = "MAIN" }) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                com.farm.hisab.ui.components.AmbientGlassBackground {
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        topBar = {
+                            TopAppBar(
+                                title = { Text(strings.navLabour, fontWeight = FontWeight.Bold, color = ForestPrimary) },
+                                navigationIcon = {
+                                    IconButton(onClick = { currentScreen = "MAIN" }) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                    }
+                                },
+                                colors = TopAppBarDefaults.topAppBarColors(containerColor = GlassCardElevated)
+                            )
+                        }
+                    ) { pad ->
+                        Box(modifier = Modifier.fillMaxSize().padding(pad)) {
+                            LabourHubScreen(
+                                viewModel = viewModel,
+                                onSelectWorker = { worker ->
+                                    viewModel.selectWorker(worker.id)
+                                    currentScreen = "WORKER_REGISTER"
                                 }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(containerColor = CardSurface)
-                        )
-                    }
-                ) { pad ->
-                    Box(modifier = Modifier.fillMaxSize().padding(pad)) {
-                        LabourHubScreen(
-                            viewModel = viewModel,
-                            onSelectWorker = { worker ->
-                                viewModel.selectWorker(worker.id)
-                                currentScreen = "WORKER_REGISTER"
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
             "PARTIES" -> {
                 BackHandler { currentScreen = "MAIN" }
-                Scaffold(
-                    containerColor = CanvasBg,
-                    topBar = {
-                        TopAppBar(
-                            title = { Text(strings.navParties, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary) },
-                            navigationIcon = {
-                                IconButton(onClick = { currentScreen = "MAIN" }) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                                }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(containerColor = CardSurface)
-                        )
-                    }
-                ) { pad ->
-                    Box(modifier = Modifier.fillMaxSize().padding(pad)) {
-                        KhataScreen(
-                            viewModel = viewModel,
-                            contractFarmingEnabled = contractFarmingEnabled,
-                            onOpenContracts = { currentScreen = "CONTRACTS" }
-                        )
+                com.farm.hisab.ui.components.AmbientGlassBackground {
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        topBar = {
+                            TopAppBar(
+                                title = { Text(strings.navParties, fontWeight = FontWeight.Bold, color = ForestPrimary) },
+                                navigationIcon = {
+                                    IconButton(onClick = { currentScreen = "MAIN" }) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                    }
+                                },
+                                colors = TopAppBarDefaults.topAppBarColors(containerColor = GlassCardElevated)
+                            )
+                        }
+                    ) { pad ->
+                        Box(modifier = Modifier.fillMaxSize().padding(pad)) {
+                            KhataScreen(
+                                viewModel = viewModel,
+                                contractFarmingEnabled = contractFarmingEnabled,
+                                onOpenContracts = { currentScreen = "CONTRACTS" }
+                            )
+                        }
                     }
                 }
             }
             "REPORTS" -> {
                 BackHandler { currentScreen = "MAIN" }
-                Scaffold(
-                    containerColor = CanvasBg,
-                    topBar = {
-                        TopAppBar(
-                            title = { Text(strings.navReports, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary) },
-                            navigationIcon = {
-                                IconButton(onClick = { currentScreen = "MAIN" }) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                                }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(containerColor = CardSurface)
-                        )
-                    }
-                ) { pad ->
-                    Box(modifier = Modifier.fillMaxSize().padding(pad)) {
-                        ReportsScreen(viewModel = viewModel, initialBookMode = reportInitialBookMode)
+                com.farm.hisab.ui.components.AmbientGlassBackground {
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        topBar = {
+                            TopAppBar(
+                                title = { Text(strings.navReports, fontWeight = FontWeight.Bold, color = ForestPrimary) },
+                                navigationIcon = {
+                                    IconButton(onClick = { currentScreen = "MAIN" }) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                    }
+                                },
+                                colors = TopAppBarDefaults.topAppBarColors(containerColor = GlassCardElevated)
+                            )
+                        }
+                    ) { pad ->
+                        Box(modifier = Modifier.fillMaxSize().padding(pad)) {
+                            ReportsScreen(viewModel = viewModel, initialBookMode = reportInitialBookMode)
+                        }
                     }
                 }
             }
@@ -442,10 +468,15 @@ fun FarmHisabApp(
                             ) {
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(999.dp),
+                                    shape = RoundedCornerShape(GridSpacing.pillRadius),
                                     color = GlassCardElevated,
-                                    border = BorderStroke(1.dp, GlassBorder),
-                                    shadowElevation = 12.dp
+                                    border = BorderStroke(
+                                        1.dp,
+                                        androidx.compose.ui.graphics.Brush.linearGradient(
+                                            colors = listOf(GlassBorder, CardBorder.copy(alpha = 0.40f))
+                                        )
+                                    ),
+                                    shadowElevation = 16.dp
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -650,19 +681,6 @@ fun FarmHisabApp(
                                 }
                                 onThemeModeChange(next)
                             },
-                            onOpenFarms = {
-                                showSettingsCard = false
-                                selectedFarmLedgerId = null
-                                currentScreen = "FARMS"
-                            },
-                            onOpenLabour = {
-                                showSettingsCard = false
-                                currentScreen = "LABOUR"
-                            },
-                            onOpenReports = {
-                                showSettingsCard = false
-                                currentScreen = "REPORTS"
-                            },
                             onOpenBackup = { showBackupDialog = true },
                             onOpenLanguage = { showLanguageDialog = true },
                             onToggleReminder = {
@@ -671,11 +689,7 @@ fun FarmHisabApp(
                                 ReminderScheduler.setEnabled(context, next)
                                 if (next) requestNotificationPermissionIfNeeded()
                             },
-                            onCheckUpdate = { showUpdateDialog = true },
-                            onOpenWelcome = {
-                                showSettingsCard = false
-                                currentScreen = "WELCOME"
-                            }
+                            onCheckUpdate = { showUpdateDialog = true }
                         )
                     }
                 }
@@ -704,7 +718,7 @@ fun FarmHisabApp(
             AlertDialog(
                 onDismissRequest = { showLanguageDialog = false },
                 containerColor = CardSurface,
-                title = { Text(strings.language, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold) },
+                title = { Text(strings.language, fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppLanguage.entries.forEach { lang ->
@@ -1025,7 +1039,7 @@ fun GoogleDriveBackupDialog(onDismiss: () -> Unit) {
                                 text = s.name.lowercase().replaceFirstChar { it.uppercase() },
                                 modifier = Modifier.padding(vertical = 7.dp, horizontal = 2.dp),
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 color = if (active) ForestPrimary else MutedInk,
                                 maxLines = 1,
@@ -1169,10 +1183,21 @@ fun AppUpdateDialog(onDismiss: () -> Unit) {
                 return false
             }
 
+            fun sanitizeReleaseUrl(candidate: String?): String {
+                val fallback = "https://github.com/sakhanamit/FarmHisab/releases"
+                val cleaned = candidate?.trim().orEmpty()
+                return if (cleaned.startsWith("https://github.com/sakhanamit/FarmHisab", ignoreCase = true)) {
+                    cleaned
+                } else {
+                    fallback
+                }
+            }
+
             fun fetchLatestVersion(): Pair<String, String>? {
                 // 1. Try GitHub latest release
+                var conn: HttpURLConnection? = null
                 try {
-                    val conn = (URL("https://api.github.com/repos/sakhanamit/FarmHisab/releases/latest").openConnection() as HttpURLConnection).apply {
+                    conn = (URL("https://api.github.com/repos/sakhanamit/FarmHisab/releases/latest").openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
                         setRequestProperty("Accept", "application/vnd.github+json")
                         setRequestProperty("User-Agent", "FarmHisab-Android")
@@ -1180,14 +1205,18 @@ fun AppUpdateDialog(onDismiss: () -> Unit) {
                     if (conn.responseCode == 200) {
                         val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
                         val ver = extractVersion(json.optString("tag_name", ""))
-                        val htmlUrl = json.optString("html_url", "https://github.com/sakhanamit/FarmHisab/releases")
+                        val htmlUrl = sanitizeReleaseUrl(json.optString("html_url", ""))
                         if (ver.isNotBlank()) return ver to htmlUrl
                     }
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                } finally {
+                    conn?.disconnect()
+                }
 
                 // 2. Try all GitHub tags and pick the highest semantic version
+                conn = null
                 try {
-                    val conn = (URL("https://api.github.com/repos/sakhanamit/FarmHisab/tags").openConnection() as HttpURLConnection).apply {
+                    conn = (URL("https://api.github.com/repos/sakhanamit/FarmHisab/tags").openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
                         setRequestProperty("Accept", "application/vnd.github+json")
                         setRequestProperty("User-Agent", "FarmHisab-Android")
@@ -1205,11 +1234,15 @@ fun AppUpdateDialog(onDismiss: () -> Unit) {
                             return bestVer to "https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk"
                         }
                     }
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                } finally {
+                    conn?.disconnect()
+                }
 
                 // 3. Fallback to raw build.gradle.kts on main (no API rate limit)
+                conn = null
                 try {
-                    val conn = (URL("https://raw.githubusercontent.com/sakhanamit/FarmHisab/main/app/build.gradle.kts").openConnection() as HttpURLConnection).apply {
+                    conn = (URL("https://raw.githubusercontent.com/sakhanamit/FarmHisab/main/app/build.gradle.kts").openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
                         setRequestProperty("User-Agent", "FarmHisab-Android")
                     }
@@ -1221,7 +1254,10 @@ fun AppUpdateDialog(onDismiss: () -> Unit) {
                             return ver to "https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk"
                         }
                     }
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                } finally {
+                    conn?.disconnect()
+                }
 
                 return null
             }
@@ -1230,7 +1266,7 @@ fun AppUpdateDialog(onDismiss: () -> Unit) {
             if (found != null) {
                 val (remoteVer, targetUrl) = found
                 if (isNewer(remoteVer, BuildConfig.VERSION_NAME)) {
-                    "New version v$remoteVer is available!" to targetUrl
+                    "New version v$remoteVer is available!" to sanitizeReleaseUrl(targetUrl)
                 } else {
                     "You are on the latest version (v${BuildConfig.VERSION_NAME})." to "https://github.com/sakhanamit/FarmHisab/releases"
                 }
@@ -1246,7 +1282,7 @@ fun AppUpdateDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardSurface,
-        title = { Text("App Update", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary) },
+        title = { Text("App Update", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = ForestPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Current Version: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.labelMedium, color = MutedInk)

@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -95,9 +94,8 @@ fun LabourHubScreen(
             ) {
                 Text(
                     text = strings.navLabour,
-                    fontFamily = FontFamily.Serif,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp,
                     color = ForestPrimary,
                     maxLines = 1,
                     modifier = Modifier.weight(1f)
@@ -354,11 +352,16 @@ private fun DailyGroupLabourSection(
 ) {
     var viewMode by remember { mutableIntStateOf(0) } // 0 = Daily Log, 1 = By Leader, 2 = By Activity
     var activityFilter by remember { mutableStateOf("ALL") }
+    var showAllMonths by remember { mutableStateOf(false) }
 
-    val monthEntries = remember(entries, selectedMonth) {
-        entries.filter { entry ->
+    val monthEntries = remember(entries, selectedMonth, showAllMonths) {
+        if (showAllMonths) entries
+        else entries.filter { entry ->
             normalizeIsoDate(entry.date, entry.date).startsWith(selectedMonth)
         }
+    }
+    val otherMonthCount = remember(entries, selectedMonth) {
+        entries.count { !normalizeIsoDate(it.date, it.date).startsWith(selectedMonth) }
     }
 
     val filteredEntries = remember(monthEntries, activityFilter, searchQuery, farms) {
@@ -411,7 +414,7 @@ private fun DailyGroupLabourSection(
                     ) {
                         Column {
                             Text(
-                                text = "Daily Group Wages • ${formatYearMonthLabel(selectedMonth)}",
+                                text = if (showAllMonths) "Daily Group Wages • All Time" else "Daily Group Wages • ${formatYearMonthLabel(selectedMonth)}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MutedInk
                             )
@@ -422,11 +425,31 @@ private fun DailyGroupLabourSection(
                                 color = ForestPrimary
                             )
                         }
-                        StatusPillTag(
-                            text = "${filteredEntries.size} ${if (filteredEntries.size == 1) "Entry" else "Entries"}",
-                            bgColor = ForestTint,
-                            textColor = ForestPrimary
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (showAllMonths) ForestPrimary else SubtleSurface,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { showAllMonths = !showAllMonths }
+                            ) {
+                                Text(
+                                    text = if (showAllMonths) "All" else "Month",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (showAllMonths) Color.White else SlateInk
+                                )
+                            }
+                            StatusPillTag(
+                                text = "${filteredEntries.size} ${if (filteredEntries.size == 1) "Entry" else "Entries"}",
+                                bgColor = ForestTint,
+                                textColor = ForestPrimary
+                            )
+                        }
                     }
 
                     Row(
@@ -481,7 +504,7 @@ private fun DailyGroupLabourSection(
                             text = label,
                             modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
                             textAlign = TextAlign.Center,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             color = if (active) ForestPrimary else SlateInk
@@ -544,11 +567,20 @@ private fun DailyGroupLabourSection(
                         Icon(Icons.Default.Groups, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(34.dp))
                         Text("No daily group entries yet", fontWeight = FontWeight.Bold, color = SlateInk)
                         Text(
-                            text = "Tap '+' to log a gang leader, headcount, farm plot, activity type, and total daily wage.",
+                            text = if (!showAllMonths && otherMonthCount > 0) {
+                                "No entries in ${formatYearMonthLabel(selectedMonth)}. $otherMonthCount ${if (otherMonthCount == 1) "entry" else "entries"} found in other months."
+                            } else {
+                                "Tap '+' to log a gang leader, headcount, farm plot, activity type, and total daily wage."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MutedInk,
                             textAlign = TextAlign.Center
                         )
+                        if (!showAllMonths && otherMonthCount > 0) {
+                            TextButton(onClick = { showAllMonths = true }) {
+                                Text("Show All Months", fontWeight = FontWeight.Bold, color = ForestPrimary)
+                            }
+                        }
                     }
                 }
             }

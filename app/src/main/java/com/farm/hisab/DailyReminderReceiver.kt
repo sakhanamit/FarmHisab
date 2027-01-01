@@ -38,7 +38,7 @@ class DailyReminderReceiver : BroadcastReceiver() {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_farmhisab)
             .setContentTitle("FarmHisab Daily Reminder")
             .setContentText("Don't forget to mark today's attendance and cash advances.")
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

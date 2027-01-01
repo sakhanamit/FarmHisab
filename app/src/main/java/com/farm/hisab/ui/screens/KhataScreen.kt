@@ -60,7 +60,7 @@ fun KhataScreen(
                             Text(
                                 "Party Khata & Udhar",
                                 modifier = Modifier.weight(1f),
-                                fontFamily = FontFamily.Serif,
+                                fontFamily = FontFamily.SansSerif,
                                 fontWeight = FontWeight.Bold,
                                 color = ForestPrimary,
                                 style = MaterialTheme.typography.titleLarge
@@ -207,7 +207,7 @@ fun KhataScreen(
         AlertDialog(
             onDismissRequest = { selectedPartySummary = null },
             containerColor = CardSurface,
-            title = { Text("${partySummary.party.name} • Khata", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold) },
+            title = { Text("${partySummary.party.name} • Khata", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -230,7 +230,7 @@ fun KhataScreen(
                                     Text("₹${tx.totalAmount.toInt()}", fontWeight = FontWeight.Bold, color = if (tx.type == "INCOME") PresentGreen else AbsentRed)
                                     if (tx.paymentStatus != "PAID") {
                                         TextButton(onClick = { viewModel.settleTransaction(tx) }, contentPadding = PaddingValues(0.dp)) {
-                                            Text("Settle", fontSize = 11.sp, color = ForestPrimary, fontWeight = FontWeight.Bold)
+                                            Text("Settle", fontSize = 12.sp, color = ForestPrimary, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }

@@ -94,7 +94,7 @@ fun CropsScreen(
         topBar = {
             if (!embeddedInTab) {
                 TopAppBar(
-                    title = { Text("My Crops & Seasons", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = ForestPrimary) },
+                    title = { Text("My Crops & Seasons", fontWeight = FontWeight.Bold, color = ForestPrimary) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -518,7 +518,7 @@ private fun CropSeasonDialog(
         title = {
             Text(
                 text = if (initialCrop == null) "Start Crop Season" else "Edit Crop Season",
-                fontFamily = FontFamily.Serif,
+                fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Bold,
                 color = ForestPrimary
             )
@@ -662,7 +662,7 @@ private fun LogSeasonTransactionDialog(
         title = {
             Text(
                 text = "Log for ${crop.cropName} (${crop.seasonName})",
-                fontFamily = FontFamily.Serif,
+                fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Bold,
                 color = ForestPrimary
             )

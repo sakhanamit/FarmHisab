@@ -126,7 +126,7 @@ private fun PreviewScaffoldShell(
                                         Text(
                                             text = label,
                                             color = tint,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                         )
                                     }
@@ -235,14 +235,10 @@ fun PreviewSettingsLight() {
                 reminderEnabled = true,
                 onBack = {},
                 onCycleTheme = {},
-                onOpenFarms = {},
-                onOpenLabour = {},
-                onOpenReports = {},
                 onOpenBackup = {},
                 onOpenLanguage = {},
                 onToggleReminder = {},
-                onCheckUpdate = {},
-                onOpenWelcome = {}
+                onCheckUpdate = {}
             )
         }
     }

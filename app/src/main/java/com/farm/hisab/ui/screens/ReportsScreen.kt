@@ -37,8 +37,7 @@ fun ReportsScreen(
     viewModel: FarmViewModel,
     initialBookMode: String = "FARM"
 ) {
-    val strings = com.farm.hisab.LocalAppStrings.current
-    var reportSection by remember { mutableIntStateOf(0) } // 0 = Farm Reports, 1 = Labour Reports
+    var reportSection by remember { mutableIntStateOf(0) } // 0 = Finance Report, 1 = Farms Reports, 2 = Labour Reports
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -50,7 +49,7 @@ fun ReportsScreen(
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            listOf(strings.farmReports, strings.labourReports).forEachIndexed { idx, title ->
+            listOf("Finance Report", "Farms Reports", "Labour Reports").forEachIndexed { idx, title ->
                 val active = reportSection == idx
                 Surface(
                     modifier = Modifier
@@ -58,13 +57,17 @@ fun ReportsScreen(
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { reportSection = idx },
                     color = if (active) CardSurface else Color.Transparent,
+                    shadowElevation = if (active) 1.dp else 0.dp,
                     shape = RoundedCornerShape(9.dp)
                 ) {
                     Text(
                         text = title,
-                        modifier = Modifier.padding(vertical = 8.dp),
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelMedium,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         color = if (active) ForestPrimary else MutedInk
                     )
@@ -72,10 +75,10 @@ fun ReportsScreen(
             }
         }
 
-        if (reportSection == 0) {
-            FarmFinancialReportsContent(viewModel = viewModel, initialBookMode = initialBookMode)
-        } else {
-            LabourReportsContent(viewModel)
+        when (reportSection) {
+            0 -> FarmFinancialReportsContent(viewModel = viewModel, initialBookMode = initialBookMode)
+            1 -> FarmsReportsContent(viewModel = viewModel)
+            else -> LabourReportsContent(viewModel)
         }
     }
 }
@@ -196,9 +199,9 @@ private fun FarmFinancialReportsContent(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp)
+            .padding(horizontal = GridSpacing.screenPadding),
+        verticalArrangement = Arrangement.spacedBy(GridSpacing.sectionGap),
+        contentPadding = PaddingValues(top = GridSpacing.xs, bottom = GridSpacing.lg)
     ) {
         // 0. Customizable Timeframe Analytics Filter
         item {
@@ -339,9 +342,9 @@ private fun FarmFinancialReportsContent(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             if (reportBookMode == "FARM") "${strings.farmBook} • P&L" else "${strings.dailyBook} • Overheads",
-                            fontFamily = FontFamily.Serif,
+                            fontFamily = FontFamily.SansSerif,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
+                            fontSize = 20.sp,
                             color = ForestPrimary,
                             modifier = Modifier.weight(1f)
                         )
@@ -404,7 +407,7 @@ private fun FarmFinancialReportsContent(
                     HorizontalDivider(color = CardBorder)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(if (reportBookMode == "FARM") "Farm Net Profit" else "Daily Book Net", fontWeight = FontWeight.Bold, color = SlateInk)
-                        Text(com.farm.hisab.ui.components.formatInr(netProfit), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (netProfit >= 0) ForestPrimary else AbsentRed)
+                        Text(com.farm.hisab.ui.components.formatInr(netProfit), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = if (netProfit >= 0) ForestPrimary else AbsentRed)
                     }
                 }
             }
@@ -416,9 +419,9 @@ private fun FarmFinancialReportsContent(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Statement of Account (${statementEntries.size})",
-                        fontFamily = FontFamily.Serif,
+                        fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        fontSize = 20.sp,
                         color = SlateInk
                     )
                     if (statementEntries.isEmpty()) {
@@ -445,7 +448,7 @@ private fun FarmFinancialReportsContent(
                                 Text(
                                     text = entry.date.take(5),
                                     modifier = Modifier.weight(1.1f),
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = MutedInk
                                 )
                                 Text(
@@ -489,7 +492,7 @@ private fun FarmFinancialReportsContent(
                             Text(
                                 text = com.farm.hisab.ui.components.formatInr(netProfit),
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 color = if (netProfit >= 0) ForestPrimary else AbsentRed
                             )
                         }
@@ -498,120 +501,12 @@ private fun FarmFinancialReportsContent(
             }
         }
 
-        // 2. Crop Profitability (Farm Book only — decoupled from Daily Book)
-        if (reportBookMode == "FARM") {
-            item {
-            val farmNameMap = remember(farms) { farms.associateBy({ it.id }, { it.name }) }
-            val combinedByCrop = remember(cropProfits) {
-                cropProfits.groupBy { it.crop.cropName.trim() }
-                    .mapValues { (_, list) -> list.sumOf { it.profit } }
-            }
-            LedgerCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        val strings = com.farm.hisab.LocalAppStrings.current
-                        Text(strings.cropProfitability, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
-                        val cropLines = {
-                            cropProfits.map {
-                                val fName = it.crop.farmId?.let { id -> farmNameMap[id] } ?: it.crop.seasonName.ifBlank { "Plot" }
-                                "${it.crop.cropName} ($fName)" to "In ₹${it.income.toInt()} | Out ₹${it.expense.toInt()} | P/L ₹${it.profit.toInt()}"
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = {
-                                ReportExporter.shareFarmFinancialPdf(context, "Crop Profitability", "Active Crop Seasons", cropLines())
-                            }) {
-                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("PDF")
-                            }
-                            IconButton(onClick = {
-                                ReportExporter.downloadFarmFinancialPdf(context, "Crop Profitability", "Active Crop Seasons", cropLines())
-                            }) {
-                                Icon(Icons.Default.Download, contentDescription = "Download PDF", tint = ForestPrimary, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
-                    if (cropProfits.isEmpty()) {
-                        Text("No active crop seasons yet.", color = MutedInk)
-                    } else {
-                        cropProfits.forEach { cp ->
-                            val fName = cp.crop.farmId?.let { farmNameMap[it] } ?: cp.crop.seasonName.ifBlank { "Plot" }
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${cp.crop.cropName} ($fName)", color = SlateInk)
-                                Text("₹${cp.profit.toInt()}", fontWeight = FontWeight.Bold, color = if (cp.profit >= 0) PresentGreen else AbsentRed)
-                            }
-                        }
-                        if (combinedByCrop.isNotEmpty()) {
-                            HorizontalDivider(color = CardBorder)
-                            Text("Combined Crop Totals", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MutedInk)
-                            combinedByCrop.forEach { (cropName, totalPl) ->
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Total $cropName", color = SlateInk, fontWeight = FontWeight.SemiBold)
-                                    Text("₹${totalPl.toInt()}", fontWeight = FontWeight.Bold, color = if (totalPl >= 0) ForestPrimary else AbsentRed)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            }
-        }
-
-        // 4. Farm / Khet Profit (Farm Book only — decoupled from Daily Book)
-        if (reportBookMode == "FARM" && farms.isNotEmpty()) {
-            item {
-                var hideZeroInactive by remember { mutableStateOf(true) }
-                val farmRows = remember(farms, transactions, hideZeroInactive) {
-                    farms.map { farm ->
-                        val fTxs = transactions.filter { it.farmId == farm.id }
-                        val rawInc = fTxs.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
-                        val rawExp = fTxs.filter { it.type == "EXPENSE" }.sumOf { it.totalAmount }
-                        val fProfit = viewModel.shareAdjustedAmount(rawInc - rawExp, farm)
-                        Triple(farm, fProfit, fTxs.isNotEmpty())
-                    }.filter { (_, profit, hasTx) ->
-                        !hideZeroInactive || hasTx || profit != 0.0
-                    }
-                }
-                LedgerCard {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val strings = com.farm.hisab.LocalAppStrings.current
-                            Text(strings.profitByFarm, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
-                            FilterChip(
-                                selected = hideZeroInactive,
-                                onClick = { hideZeroInactive = !hideZeroInactive },
-                                label = { Text("Hide ₹0", fontSize = 11.sp) }
-                            )
-                        }
-                        if (farmRows.isEmpty()) {
-                            Text("No active farm transactions in this timeframe.", color = MutedInk)
-                        } else {
-                            farmRows.forEach { (farm, fProfit, _) ->
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(
-                                        text = if (farm.tenure == "Shared") "${farm.name} (${farm.sharePercent}%)" else farm.name,
-                                        color = SlateInk
-                                    )
-                                    Text("₹${fProfit.toInt()}", fontWeight = FontWeight.Bold, color = if (fProfit >= 0) ForestPrimary else AbsentRed)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Category Expense Breakdown
+        // Category Expense Breakdown
         item {
             LedgerCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Category Expense Breakdown", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
+                        Text("Category Expense Breakdown", fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = SlateInk)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(onClick = {
                                 val lines = categoryTotals.map { it.key to "₹${it.value.toInt()}" }
@@ -648,7 +543,7 @@ private fun FarmFinancialReportsContent(
             LedgerCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Pending Money / Udhar Report", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = SlateInk)
+                        Text("Pending Money / Udhar Report", fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = SlateInk)
                         val udharLines = {
                             val lines = mutableListOf<Pair<String, String>>()
                             pendingReceivables.forEach { tx ->
@@ -685,6 +580,485 @@ private fun FarmFinancialReportsContent(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Pending To Pay (Vendors / Shops)", color = MutedInk)
                         Text("₹${payTotal.toInt()}", fontWeight = FontWeight.Bold, color = AbsentRed)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FarmsReportsContent(viewModel: FarmViewModel) {
+    val farms by viewModel.farms.collectAsState()
+    val allCrops by viewModel.cropSeasons.collectAsState()
+    val cropProfits by viewModel.cropProfitSummaries.collectAsState()
+    val allTransactions by viewModel.unfilteredActiveTransactions.collectAsState()
+    val allActivities by viewModel.activities.collectAsState()
+    val allGroupEntries by viewModel.groupLabourEntries.collectAsState()
+    val allDailyLogs by viewModel.allDailyLogs.collectAsState()
+    val allWorkers by viewModel.allWorkers.collectAsState()
+    val context = LocalContext.current
+    val strings = com.farm.hisab.LocalAppStrings.current
+
+    var selectedFarmId by remember { mutableStateOf<Int?>(null) } // null = All Farm Lands
+    var farmMenuExpanded by remember { mutableStateOf(false) }
+    var timeframe by remember { mutableStateOf("ALL") }
+    var hideZeroInactive by remember { mutableStateOf(true) }
+
+    val currentMonthPrefix = viewModel.todayDateString.take(7)
+    var customStart by remember { mutableStateOf(formatDateDdMmYyyy("$currentMonthPrefix-01")) }
+    var customEnd by remember { mutableStateOf(formatDateDdMmYyyy(viewModel.todayDateString)) }
+
+    val dateRange = remember(timeframe, customStart, customEnd, currentMonthPrefix) {
+        val cal = java.util.Calendar.getInstance()
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val start: String? = when (timeframe) {
+            "THIS_MONTH" -> "$currentMonthPrefix-01"
+            "3M" -> { cal.add(java.util.Calendar.MONTH, -3); fmt.format(cal.time) }
+            "YEAR" -> "${cal.get(java.util.Calendar.YEAR)}-01-01"
+            "CUSTOM" -> toIsoDateYyyyMmDd(customStart).takeIf { it.length >= 10 }
+            else -> null
+        }
+        val end: String? = if (timeframe == "CUSTOM") {
+            toIsoDateYyyyMmDd(customEnd).takeIf { it.length >= 10 }
+        } else null
+        start to end
+    }
+
+    val periodLabel = remember(timeframe, customStart, customEnd, strings) {
+        when (timeframe) {
+            "THIS_MONTH" -> strings.thisMonth
+            "3M" -> strings.last3Months
+            "YEAR" -> strings.thisYear
+            "CUSTOM" -> "$customStart – $customEnd"
+            else -> strings.allTime
+        }
+    }
+
+    val filteredTransactions = remember(allTransactions, dateRange) {
+        val (s, e) = dateRange
+        allTransactions.filter { tx ->
+            val iso = toIsoDateYyyyMmDd(tx.date)
+            (s == null || iso >= s) && (e == null || iso <= e)
+        }
+    }
+    val filteredActivities = remember(allActivities, dateRange) {
+        val (s, e) = dateRange
+        allActivities.filter { act ->
+            val iso = toIsoDateYyyyMmDd(act.date)
+            (s == null || iso >= s) && (e == null || iso <= e)
+        }
+    }
+    val filteredGroupLabour = remember(allGroupEntries, dateRange) {
+        val (s, e) = dateRange
+        allGroupEntries.filter { g ->
+            val iso = toIsoDateYyyyMmDd(g.date)
+            (s == null || iso >= s) && (e == null || iso <= e)
+        }
+    }
+    val filteredDailyLogs = remember(allDailyLogs, dateRange) {
+        val (s, e) = dateRange
+        allDailyLogs.filter { l ->
+            val iso = toIsoDateYyyyMmDd(l.date)
+            (s == null || iso >= s) && (e == null || iso <= e)
+        }
+    }
+
+    val selectedFarm = remember(farms, selectedFarmId) { farms.find { it.id == selectedFarmId } }
+    val farmLandReport = remember(
+        selectedFarm,
+        periodLabel,
+        farms,
+        allCrops,
+        filteredTransactions,
+        filteredActivities,
+        filteredGroupLabour,
+        filteredDailyLogs,
+        allWorkers
+    ) {
+        ReportExporter.buildFarmLandReportData(
+            farm = selectedFarm,
+            periodLabel = periodLabel,
+            allFarms = farms,
+            crops = allCrops,
+            transactions = filteredTransactions,
+            activities = filteredActivities,
+            groupLabourEntries = filteredGroupLabour,
+            dailyLogs = filteredDailyLogs,
+            workers = allWorkers,
+            shareAdjusted = { amt, f -> viewModel.shareAdjustedAmount(amt, f) }
+        )
+    }
+
+    val farmNameMap = remember(farms) { farms.associateBy({ it.id }, { it.name }) }
+    val combinedByCrop = remember(cropProfits) {
+        cropProfits.groupBy { it.crop.cropName.trim() }
+            .mapValues { (_, list) -> list.sumOf { it.profit } }
+    }
+
+    val farmSummaryRows = remember(
+        farms,
+        allCrops,
+        filteredTransactions,
+        filteredActivities,
+        filteredGroupLabour,
+        filteredDailyLogs,
+        hideZeroInactive
+    ) {
+        farms.map { farm ->
+            val cropIds = allCrops.filter { !it.isArchived && it.farmId == farm.id }.map { it.id }.toSet()
+            val fTxs = filteredTransactions.filter { it.farmId == farm.id }
+            val linkedTxIds = fTxs.map { it.id.toLong() }.toSet()
+            val inc = fTxs.filter { it.type == "INCOME" }.sumOf { it.totalAmount }
+            val exp = fTxs.filter { it.type != "INCOME" }.sumOf { it.totalAmount } +
+                filteredActivities.filter { it.cropSeasonId in cropIds }.sumOf { it.cost } +
+                filteredGroupLabour.filter { it.farmId == farm.id && (it.linkedTxId == null || it.linkedTxId !in linkedTxIds) }.sumOf { it.totalDailyWage } +
+                filteredDailyLogs.filter { it.farmId == farm.id && (it.linkedTxId == null || it.linkedTxId !in linkedTxIds) }.sumOf { it.advancePaid }
+            val profit = viewModel.shareAdjustedAmount(inc - exp, farm)
+            val hasActivity = fTxs.isNotEmpty() || exp > 0.0 || inc > 0.0
+            Triple(farm, profit, hasActivity)
+        }.filter { (_, profit, hasActivity) -> !hideZeroInactive || hasActivity || profit != 0.0 }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = GridSpacing.screenPadding),
+        verticalArrangement = Arrangement.spacedBy(GridSpacing.sectionGap),
+        contentPadding = PaddingValues(top = GridSpacing.xs, bottom = GridSpacing.lg)
+    ) {
+        // 1. Farm Land Selector & Timeframe Filter
+        item {
+            LedgerCard {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Farm Land Report", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = SlateInk)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { farmMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, CardBorder),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = selectedFarm?.name ?: "All Farm Lands",
+                                    color = SlateInk,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MutedInk)
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = farmMenuExpanded,
+                            onDismissRequest = { farmMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("All Farm Lands") },
+                                onClick = {
+                                    selectedFarmId = null
+                                    farmMenuExpanded = false
+                                }
+                            )
+                            farms.forEach { farm ->
+                                val tenureTag = if (farm.tenure == "Shared") " (${farm.sharePercent}%)" else ""
+                                DropdownMenuItem(
+                                    text = { Text("${farm.name}$tenureTag") },
+                                    onClick = {
+                                        selectedFarmId = farm.id
+                                        farmMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(
+                            listOf(
+                                "ALL" to strings.allTime,
+                                "THIS_MONTH" to strings.thisMonth,
+                                "3M" to strings.last3Months,
+                                "YEAR" to strings.thisYear,
+                                "CUSTOM" to strings.customRange
+                            )
+                        ) { (key, label) ->
+                            FilterChip(
+                                selected = timeframe == key,
+                                onClick = { timeframe = key },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                    if (timeframe == "CUSTOM") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MiniCalendarDateField(
+                                value = customStart,
+                                onDateSelected = { customStart = it },
+                                label = "From",
+                                modifier = Modifier.weight(1f)
+                            )
+                            MiniCalendarDateField(
+                                value = customEnd,
+                                onDateSelected = { customEnd = it },
+                                label = "To",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Generated Farm Land Report Card (PDF & CSV Export)
+        item {
+            LedgerCard {
+                Column(modifier = Modifier.padding(GridSpacing.cardPadding), verticalArrangement = Arrangement.spacedBy(GridSpacing.xs)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = selectedFarm?.name ?: "All Farm Lands",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 20.sp,
+                                color = SlateInk
+                            )
+                            val subtitle = selectedFarm?.let {
+                                val t = if (it.tenure == "Shared") "Shared ${it.sharePercent}%" else it.tenure
+                                listOf(it.area, it.location, t).filter { s -> s.isNotBlank() }.joinToString(" • ")
+                            } ?: "${farms.size} plots • $periodLabel"
+                            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                        }
+                        StatusPillTag(
+                            text = "${farmLandReport.entries.size} ${if (farmLandReport.entries.size == 1) "Entry" else "Entries"}",
+                            bgColor = ForestTint,
+                            textColor = ForestPrimary
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SubtleSurface)
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("Income", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                            Text(formatInr(farmLandReport.totalIncome), fontWeight = FontWeight.Bold, color = PresentGreen)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Expenses", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                            Text(formatInr(farmLandReport.totalExpense), fontWeight = FontWeight.Bold, color = AbsentRed)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Net P/L", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                            Text(
+                                formatInr(farmLandReport.shareAdjustedNetProfit),
+                                fontWeight = FontWeight.Bold,
+                                color = if (farmLandReport.shareAdjustedNetProfit >= 0) ForestPrimary else AbsentRed
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Transactions: ${formatInr(farmLandReport.txExpense)} • Activities: ${formatInr(farmLandReport.activityExpense)} • Extra Labour: ${formatInr(farmLandReport.labourExpense)} • Yield: ${String.format(java.util.Locale.US, "%.1f", farmLandReport.totalYieldQuintals)} qtl",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedInk
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { ReportExporter.shareFarmLandPdf(context, farmLandReport) },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = ForestPrimary),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("PDF", fontSize = 12.sp, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { ReportExporter.downloadFarmLandPdf(context, farmLandReport) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, ForestPrimary),
+                            contentPadding = PaddingValues(vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Save PDF", fontSize = 12.sp, color = ForestPrimary, maxLines = 1)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { ReportExporter.shareFarmLandCsv(context, farmLandReport) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, CardBorder),
+                            contentPadding = PaddingValues(vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.TableChart, contentDescription = null, tint = SlateInk, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Share CSV", fontSize = 12.sp, color = SlateInk, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { ReportExporter.downloadFarmLandCsv(context, farmLandReport) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, CardBorder),
+                            contentPadding = PaddingValues(vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, tint = SlateInk, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Save CSV", fontSize = 12.sp, color = SlateInk, maxLines = 1)
+                        }
+                    }
+
+                    if (farmLandReport.entries.isNotEmpty()) {
+                        HorizontalDivider(color = CardBorder)
+                        Text("Recent Entries", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = SlateInk)
+                        farmLandReport.entries.take(10).forEach { entry ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(entry.label, fontSize = 12.sp, color = SlateInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${entry.date} • ${entry.source}", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                                }
+                                Text(
+                                    text = when {
+                                        entry.amount > 0.0 -> "+${formatInr(entry.amount)}"
+                                        entry.amount < 0.0 -> "-${formatInr(kotlin.math.abs(entry.amount))}"
+                                        else -> "No cost"
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    color = when {
+                                        entry.amount > 0.0 -> PresentGreen
+                                        entry.amount < 0.0 -> AbsentRed
+                                        else -> MutedInk
+                                    }
+                                )
+                            }
+                        }
+                        if (farmLandReport.entries.size > 10) {
+                            Text(
+                                text = "+${farmLandReport.entries.size - 10} more entries included in PDF/CSV export",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedInk
+                            )
+                        }
+                    } else {
+                        Text("No entries recorded for this farm land in $periodLabel.", style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                    }
+                }
+            }
+        }
+
+        // 3. Profit by Farm (rearranged from Finance)
+        if (farms.isNotEmpty()) {
+            item {
+                LedgerCard {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(strings.profitByFarm, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = SlateInk)
+                            FilterChip(
+                                selected = hideZeroInactive,
+                                onClick = { hideZeroInactive = !hideZeroInactive },
+                                label = { Text("Hide ₹0", fontSize = 12.sp) }
+                            )
+                        }
+                        if (farmSummaryRows.isEmpty()) {
+                            Text("No active farm transactions in this timeframe.", color = MutedInk)
+                        } else {
+                            farmSummaryRows.forEach { (farm, fProfit, _) ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(
+                                        text = if (farm.tenure == "Shared") "${farm.name} (${farm.sharePercent}%)" else farm.name,
+                                        color = SlateInk
+                                    )
+                                    Text(formatInr(fProfit), fontWeight = FontWeight.Bold, color = if (fProfit >= 0) ForestPrimary else AbsentRed)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Crop Profitability (rearranged from Finance)
+        item {
+            LedgerCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(strings.cropProfitability, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = SlateInk)
+                        val cropLines = {
+                            cropProfits.map {
+                                val fName = it.crop.farmId?.let { id -> farmNameMap[id] } ?: it.crop.seasonName.ifBlank { "Plot" }
+                                "${it.crop.cropName} ($fName)" to "In ₹${it.income.toInt()} | Out ₹${it.expense.toInt()} | P/L ₹${it.profit.toInt()}"
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                ReportExporter.shareFarmFinancialPdf(context, "Crop Profitability", "Active Crop Seasons", cropLines())
+                            }) {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("PDF")
+                            }
+                            IconButton(onClick = {
+                                ReportExporter.downloadFarmFinancialPdf(context, "Crop Profitability", "Active Crop Seasons", cropLines())
+                            }) {
+                                Icon(Icons.Default.Download, contentDescription = "Download PDF", tint = ForestPrimary, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                    if (cropProfits.isEmpty()) {
+                        Text("No active crop seasons yet.", color = MutedInk)
+                    } else {
+                        cropProfits.forEach { cp ->
+                            val fName = cp.crop.farmId?.let { farmNameMap[it] } ?: cp.crop.seasonName.ifBlank { "Plot" }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("${cp.crop.cropName} ($fName)", color = SlateInk)
+                                Text(formatInr(cp.profit), fontWeight = FontWeight.Bold, color = if (cp.profit >= 0) PresentGreen else AbsentRed)
+                            }
+                        }
+                        if (combinedByCrop.isNotEmpty()) {
+                            HorizontalDivider(color = CardBorder)
+                            Text("Combined Crop Totals", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MutedInk)
+                            combinedByCrop.forEach { (cropName, totalPl) ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Total $cropName", color = SlateInk, fontWeight = FontWeight.SemiBold)
+                                    Text(formatInr(totalPl), fontWeight = FontWeight.Bold, color = if (totalPl >= 0) ForestPrimary else AbsentRed)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -753,9 +1127,9 @@ private fun LabourReportsContent(viewModel: FarmViewModel) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp)
+            .padding(horizontal = GridSpacing.screenPadding),
+        verticalArrangement = Arrangement.spacedBy(GridSpacing.sectionGap),
+        contentPadding = PaddingValues(top = GridSpacing.xs, bottom = GridSpacing.lg)
     ) {
         // Labour Type Selector: Permanent | Daily Wages | Farm Labour
         item {
@@ -800,9 +1174,9 @@ private fun LabourReportsContent(viewModel: FarmViewModel) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             text = "1. Select Group Leader",
-                            fontFamily = FontFamily.Serif,
+                            fontFamily = FontFamily.SansSerif,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
+                            fontSize = 20.sp,
                             color = SlateInk
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -952,9 +1326,9 @@ private fun LabourReportsContent(viewModel: FarmViewModel) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = if (labourCategory == 0) "1. Select Permanent Worker" else "1. Select Daily Wage Worker",
-                        fontFamily = FontFamily.Serif,
+                        fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        fontSize = 20.sp,
                         color = SlateInk
                     )
 
@@ -1018,9 +1392,9 @@ private fun LabourReportsContent(viewModel: FarmViewModel) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "3. Report Type",
-                        fontFamily = FontFamily.Serif,
+                        fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        fontSize = 20.sp,
                         color = SlateInk
                     )
 

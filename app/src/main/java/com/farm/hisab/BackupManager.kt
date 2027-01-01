@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -75,7 +76,14 @@ object BackupManager {
             .getString(KEY_LINKED_URI, null) ?: return
         try {
             writeBackupToUri(context, Uri.parse(uriStr))
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            AppHealthMonitor.recordEvent(
+                context,
+                "BACKUP",
+                "ERROR",
+                "Linked backup sync failed: ${e.message ?: e.javaClass.simpleName}"
+            )
+        }
     }
 
     fun getSchedule(context: Context): BackupSchedule {
@@ -129,11 +137,14 @@ object BackupManager {
     }
 
     suspend fun exportJson(context: Context): String {
-        val dao = FarmDatabase.getDatabase(context).farmDao()
+        val db = FarmDatabase.getDatabase(context)
+        val dao = db.farmDao()
         val root = JSONObject()
         root.put("app", "FarmHisab")
         root.put("version", BuildConfig.VERSION_NAME)
-        root.put("exportedAt", SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date()))
+        root.put("exportedAt", SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
+
+        db.withTransaction {
 
         val workersArr = JSONArray()
         dao.getAllWorkers().first().forEach { w ->
@@ -255,9 +266,10 @@ object BackupManager {
             })
         }
         root.put("group_labour_entries", groupArr)
+        }
 
         val jsonText = root.toString(2)
-        val now = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
+        val now = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date())
         val sizeLabel = formatByteSize(jsonText.toByteArray(Charsets.UTF_8).size.toLong())
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
@@ -287,7 +299,7 @@ object BackupManager {
             externalDir.listFiles { f -> f.isFile && f.name.endsWith(".json", ignoreCase = true) }
                 ?.let { candidates.addAll(it) }
         }
-        val fmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+        val fmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US)
         return candidates
             .filter { it.length() > 10L }
             .distinctBy { it.absolutePath }

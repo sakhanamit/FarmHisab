@@ -188,7 +188,7 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
         addFirstFarmPlotSubtitle = "Track Acres / Bigha and independent farm profit",
         recentActivity = "Recent Activity",
         ledgerArrow = "Ledger >",
-        noEntriesYet = "No entries yet. Tap Add Expense or Sell Crop above.",
+        noEntriesYet = "No entries yet. Open Khata to add income or expenses.",
         smartFarmAdvisories = "Smart Farm Advisories",
         createNewFarmBook = "Create New Farm Book",
         bookNameExample = "Book Name (e.g. K.P Farms)",
@@ -830,33 +830,74 @@ object FarmBookPrefs {
             .apply()
     }
 
+    fun hasPromptedWeatherPerms(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean("prompted_weather_perms", false)
+    }
+
+    fun markWeatherPermsPrompted(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("prompted_weather_perms", true)
+            .apply()
+    }
+
     private fun todayKey(): String {
         val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
         return sdf.format(java.util.Date())
+    }
+
+    fun getCompletedAlertIds(context: Context): Set<String> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getStringSet("completed_alert_ids", emptySet())?.toSet() ?: emptySet()
     }
 
     fun getDismissedAlertIds(context: Context): Set<String> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val today = todayKey()
         val savedDay = prefs.getString("dismissed_alert_date", "") ?: ""
-        if (savedDay != today) {
+        val dailyDismissed = if (savedDay != today) {
             prefs.edit()
                 .putString("dismissed_alert_date", today)
                 .putStringSet("dismissed_alert_ids", emptySet())
                 .apply()
-            return emptySet()
+            emptySet()
+        } else {
+            prefs.getStringSet("dismissed_alert_ids", emptySet())?.toSet() ?: emptySet()
         }
-        return prefs.getStringSet("dismissed_alert_ids", emptySet())?.toSet() ?: emptySet()
+        return dailyDismissed + getCompletedAlertIds(context)
     }
 
     fun dismissAlert(context: Context, alertId: String): Set<String> {
-        val updated = getDismissedAlertIds(context) + alertId
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString("dismissed_alert_date", todayKey())
-            .putStringSet("dismissed_alert_ids", updated)
+        return dismissAlerts(context, listOf(alertId))
+    }
+
+    fun dismissAlerts(context: Context, alertIds: Collection<String>): Set<String> {
+        if (alertIds.isEmpty()) return getDismissedAlertIds(context)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val today = todayKey()
+        val savedDay = prefs.getString("dismissed_alert_date", "") ?: ""
+        val currentDaily = if (savedDay == today) {
+            prefs.getStringSet("dismissed_alert_ids", emptySet())?.toSet() ?: emptySet()
+        } else {
+            emptySet()
+        }
+        val updatedDaily = currentDaily + alertIds
+        prefs.edit()
+            .putString("dismissed_alert_date", today)
+            .putStringSet("dismissed_alert_ids", updatedDaily)
             .apply()
-        return updated
+        CropCycleNotificationDispatcher.cancelAlertNotifications(context, alertIds)
+        return updatedDaily + getCompletedAlertIds(context)
+    }
+
+    fun markAlertCompleted(context: Context, alertId: String): Set<String> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val updatedCompleted = getCompletedAlertIds(context) + alertId
+        prefs.edit()
+            .putStringSet("completed_alert_ids", updatedCompleted)
+            .apply()
+        return dismissAlert(context, alertId)
     }
 
     fun clearDismissedAlerts(context: Context): Set<String> {
@@ -864,6 +905,7 @@ object FarmBookPrefs {
             .edit()
             .putString("dismissed_alert_date", todayKey())
             .putStringSet("dismissed_alert_ids", emptySet())
+            .putStringSet("completed_alert_ids", emptySet())
             .apply()
         return emptySet()
     }

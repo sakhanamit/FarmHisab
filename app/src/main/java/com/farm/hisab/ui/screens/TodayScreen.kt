@@ -226,7 +226,7 @@ fun TodayScreenContent(
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 128.dp)
     ) {
         // Hero Summary Card: Month summary for Daily Wages, Date attendance card for Staff / All
         item {
@@ -739,7 +739,7 @@ private fun DailyWageWorkerCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${formatDaysCount(totalDays)} days • Earned ${formatInr(totalEarned)}",
+                        text = "${formatDaysCount(totalDays)} ${if (totalDays == 1.0) "day" else "days"} • Earned ${formatInr(totalEarned)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = SlateInk

@@ -104,7 +104,7 @@ fun WorkerRegisterScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(worker.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text(worker.name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         Text(formatYearMonthLabel(selectedMonth), style = MaterialTheme.typography.labelMedium, color = MutedInk)
                     }
                 },
@@ -212,11 +212,11 @@ fun WorkerRegisterScreen(
                     ) {
                         Column {
                             Text("Net Balance", style = MaterialTheme.typography.labelMedium, color = ForestTint)
-                            Text("₹${summary?.netPayable?.toInt() ?: 0}", color = AmberTint, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+                            Text("₹${summary?.netPayable?.toInt() ?: 0}", color = AmberTint, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                             Text("Earned ₹${summary?.grossSalary?.toInt() ?: 0} • Adv ₹${summary?.totalAdvancePaid?.toInt() ?: 0}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("${summary?.totalAttendanceDays ?: 0.0} days", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("${summary?.totalAttendanceDays ?: 0.0} days", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                             Text("P:${summary?.fullDaysCount ?: 0} ½:${summary?.halfDaysCount ?: 0} A:${summary?.absentDaysCount ?: 0}", style = MaterialTheme.typography.labelSmall, color = ForestTint)
                         }
                     }
@@ -398,7 +398,7 @@ fun WorkerReportScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("${worker.name} • Report", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("${worker.name} • Report", fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         if (worker.phone.isNotBlank()) {
                             Text(worker.phone, style = MaterialTheme.typography.labelMedium, color = MutedInk)
                         }

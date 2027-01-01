@@ -218,7 +218,7 @@ fun FarmHisabScreenContent(
                                 text = label,
                                 modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
                                 textAlign = TextAlign.Center,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
@@ -313,13 +313,13 @@ fun FarmHisabScreenContent(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = strings.netProfit,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MutedInk
                                         )
                                         Text(
                                             text = com.farm.hisab.ui.components.formatInr(net),
-                                            fontSize = 24.sp,
+                                            fontSize = 20.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = if (net >= 0) ForestPrimary else AbsentRed,
                                             maxLines = 1,
@@ -349,13 +349,13 @@ fun FarmHisabScreenContent(
                                 ) {
                                     Text(
                                         text = com.farm.hisab.ui.components.formatIncomeArrow(totalIncome),
-                                        fontSize = 14.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = PresentGreen
                                     )
                                     Text(
                                         text = com.farm.hisab.ui.components.formatExpenseArrow(totalExpense),
-                                        fontSize = 14.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = AbsentRed
                                     )
@@ -432,7 +432,7 @@ fun FarmHisabScreenContent(
                                         text = label,
                                         modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
                                         textAlign = TextAlign.Center,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         maxLines = 1,
                                         softWrap = false,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
@@ -457,7 +457,7 @@ fun FarmHisabScreenContent(
                                     ) {
                                         Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = ForestPrimary, modifier = Modifier.size(24.dp))
                                     }
-                                    Text("No entries yet", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = SlateInk)
+                                    Text("No entries yet", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = SlateInk)
                                     Text("Tap '+' to add an income or expense entry.", color = MutedInk, textAlign = TextAlign.Center)
                                 }
                             }
@@ -1003,7 +1003,7 @@ fun AddFarmIncomeDialog(
                                 text = label,
                                 modifier = Modifier.padding(vertical = 8.dp),
                                 textAlign = TextAlign.Center,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 color = if (active) Color.White else SlateInk,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1141,7 +1141,7 @@ fun AddFarmIncomeDialog(
                         if (showMoreDetails) strings.lessDetails else strings.moreDetails,
                         color = ForestPrimary,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
+                        fontSize = 12.sp
                     )
                 }
 
@@ -1428,7 +1428,7 @@ fun AddFarmExpenseDialog(
                                             Text(
                                                 "Crew",
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                fontSize = 10.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = PermanentBlue
                                             )
@@ -1453,7 +1453,7 @@ fun AddFarmExpenseDialog(
                                             Text(
                                                 "Category",
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                fontSize = 10.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = ForestPrimary
                                             )
@@ -1486,7 +1486,7 @@ fun AddFarmExpenseDialog(
                                         text = label,
                                         modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
                                         textAlign = TextAlign.Center,
-                                        fontSize = 13.sp,
+                                        fontSize = 12.sp,
                                         color = if (active) Color(0xFF1E2922) else SlateInk,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1728,7 +1728,7 @@ fun AddFarmExpenseDialog(
                         if (showMoreDetails) strings.lessDetails else strings.moreDetails,
                         color = ForestPrimary,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
+                        fontSize = 12.sp
                     )
                 }
 
