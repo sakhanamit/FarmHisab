@@ -96,10 +96,13 @@ object ReportExporter {
         allReportLogs: List<DailyLog>
     ): WorkerReportData {
         val monthSet = selectedMonths.toSet()
+        val isPermanent = worker.type == "PERMANENT" || worker.type == "REGULAR" || worker.type == "DRIVER"
+        val joiningIso = worker.joiningDate.trim().takeIf { it.length >= 10 }
         val workerLogs = allReportLogs
             .filter {
                 it.workerId == worker.id &&
-                    (monthSet.isEmpty() || (it.date.length >= 7 && it.date.substring(0, 7) in monthSet))
+                    (monthSet.isEmpty() || (it.date.length >= 7 && it.date.substring(0, 7) in monthSet)) &&
+                    (!isPermanent || joiningIso == null || it.date >= joiningIso)
             }
             .sortedBy { it.date }
 
@@ -108,7 +111,7 @@ object ReportExporter {
         val absentCount = workerLogs.count { it.attendance == 0.0 }
         val totalDays = workerLogs.sumOf { it.attendance }
         val totalPayments = workerLogs.sumOf { it.advancePaid }
-        val gross = if (worker.type == "PERMANENT" || worker.type == "REGULAR") {
+        val gross = if (isPermanent) {
             (worker.rate / 30.0) * totalDays
         } else {
             worker.rate * totalDays
@@ -252,28 +255,28 @@ object ReportExporter {
 
             drawHeaderRow()
             rows.forEachIndexed { idx, (dateStr, noteStr, amountStr) ->
-                if (y > pageHeight - 44f) {
+                if (y > pageHeight - 36f) {
                     drawFooter()
                     doc.finishPage(page)
                     pageNumber++
                     page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
                     canvas = page.canvas
-                    y = 44f
+                    y = 38f
                     drawHeaderRow()
                 }
                 if (idx % 2 == 0) {
-                    canvas.drawRect(margin, y - 12f, margin + contentWidth, y + 5f, zebraRowPaint)
+                    canvas.drawRect(margin, y - 10f, margin + contentWidth, y + 4f, zebraRowPaint)
                 }
-                val clippedNote = if (noteStr.length > 44) noteStr.take(41) + "..." else noteStr
+                val clippedNote = if (noteStr.length > 52) noteStr.take(49) + "..." else noteStr
                 canvas.drawText(dateStr, margin + 8f, y, bodyPaint)
-                canvas.drawText(clippedNote, margin + 150f, y, mutedPaint)
+                canvas.drawText(clippedNote, margin + 125f, y, mutedPaint)
                 if (showAmountCol && amountStr != null) {
                     canvas.drawText(amountStr, margin + contentWidth - 68f, y, headingPaint)
                 }
-                y += 16f
-                canvas.drawLine(margin, y - 11f, margin + contentWidth, y - 11f, linePaint)
+                y += 13.5f
+                canvas.drawLine(margin, y - 9.5f, margin + contentWidth, y - 9.5f, linePaint)
             }
-            y += 10f
+            y += 6f
         }
 
         val monthsLabel = data.selectedMonths.joinToString(", ") { formatYearMonthLabel(it) }
@@ -285,51 +288,58 @@ object ReportExporter {
             }
         }
 
-        // Professional Header
+        // Compact Professional Header
         canvas.drawText("FarmHisab — ${data.reportType.label}", margin, y, titlePaint)
-        y += 18f
+        y += 15f
         val phonePart = if (data.worker.phone.isNotBlank()) " • ${data.worker.phone}" else ""
-        canvas.drawText("${data.worker.name} (${data.worker.type})$phonePart", margin, y, headingPaint)
-        y += 14f
+        val joinedPart = if (data.worker.joiningDate.isNotBlank()) " • Joined ${shortDate(data.worker.joiningDate)}" else ""
+        canvas.drawText("${data.worker.name} (${data.worker.type})$phonePart$joinedPart", margin, y, headingPaint)
+        y += 13f
         canvas.drawText("Period: $monthsLabel", margin, y, mutedPaint)
-        y += 12f
+        y += 10f
 
-        // Spacious Summary Box
+        // Compact Summary Box (combines Full & Half Day Absences cleanly to save space)
+        val totalAbsenceDays = data.absentCount + (data.halfDayCount * 0.5)
+        val absLabel = if (data.absentCount == 0 && data.halfDayCount == 0) {
+            "None"
+        } else {
+            "${data.absentCount} Full, ${data.halfDayCount} Half (${totalAbsenceDays}d)"
+        }
         val boxTop = y
-        val boxHeight = 52f
-        canvas.drawRoundRect(margin, boxTop, pageWidth - margin, boxTop + boxHeight, 8f, 8f, boxBgPaint)
+        val boxHeight = 40f
+        canvas.drawRoundRect(margin, boxTop, pageWidth - margin, boxTop + boxHeight, 6f, 6f, boxBgPaint)
         canvas.drawText(
-            "Present: ${data.presentCount}d   |   Half: ${data.halfDayCount}d   |   Absent: ${data.absentCount}d   |   Total Worked: ${data.totalDaysWorked}d",
-            margin + 14f,
-            boxTop + 20f,
+            "Present: ${data.totalDaysWorked}d  |  Absences: $absLabel",
+            margin + 12f,
+            boxTop + 16f,
             bodyPaint
         )
         canvas.drawText(
-            "Gross Wages: ₹${data.grossSalary.toInt()}   |   Payments: ₹${data.totalPayments.toInt()}   |   Net Balance Due: ₹${data.netPayable.toInt()}",
-            margin + 14f,
-            boxTop + 39f,
+            "Gross: ₹${data.grossSalary.toInt()}  |  Paid/Adv: ₹${data.totalPayments.toInt()}  |  Net Due: ₹${data.netPayable.toInt()}",
+            margin + 12f,
+            boxTop + 31f,
             headingPaint
         )
-        y = boxTop + boxHeight + 18f
+        y = boxTop + boxHeight + 12f
 
         if (data.reportType == WorkerReportType.DETAILED) {
-            canvas.drawLine(margin, y - 8f, pageWidth - margin, y - 8f, linePaint)
+            canvas.drawLine(margin, y - 6f, pageWidth - margin, y - 6f, linePaint)
+
+            // Combined Full-Day & Half-Day Absences in one compact space-saving section
+            val combinedAbsenceRows = (data.absentLogs.map { it to "Full Day" } + data.halfDayLogs.map { it to "Half Day" })
+                .sortedBy { it.first.date }
+                .map { (log, kind) ->
+                    val note = listOfNotNull(
+                        kind,
+                        log.notes.trim().takeIf { it.isNotBlank() }
+                    ).joinToString(" • ")
+                    Triple(shortDate(log.date), note, null)
+                }
 
             drawFadedTableSection(
-                title = "ABSENT DATES (${data.absentLogs.size})",
-                emptyText = "No absences recorded.",
-                rows = data.absentLogs.map { log ->
-                    Triple(shortDate(log.date), log.notes.ifBlank { "—" }, null)
-                },
-                showAmountCol = false
-            )
-
-            drawFadedTableSection(
-                title = "HALF-DAY DATES (${data.halfDayLogs.size})",
-                emptyText = "No half days recorded.",
-                rows = data.halfDayLogs.map { log ->
-                    Triple(shortDate(log.date), log.notes.ifBlank { "—" }, null)
-                },
+                title = "ABSENCES & HALF-DAYS (${data.absentLogs.size} Full, ${data.halfDayLogs.size} Half)",
+                emptyText = "No full-day or half-day absences recorded.",
+                rows = combinedAbsenceRows,
                 showAmountCol = false
             )
 
@@ -368,11 +378,13 @@ object ReportExporter {
         sb.append('\uFEFF')
         sb.append("FarmHisab Worker Report,${data.reportType.label}\n")
         sb.append("Worker,${sanitizeCsvCell(data.worker.name)},Type,${data.worker.type}\n")
+        if (data.worker.joiningDate.isNotBlank()) {
+            sb.append("Date of Joining,${sanitizeCsvCell(data.worker.joiningDate)}\n")
+        }
         sb.append("Months,${sanitizeCsvCell(data.selectedMonths.joinToString(", ") { formatYearMonthLabel(it) })}\n\n")
         sb.append("Summary Metric,Value\n")
-        sb.append("Present Days,${data.presentCount}\n")
-        sb.append("Half Days,${data.halfDayCount}\n")
-        sb.append("Absent Days,${data.absentCount}\n")
+        sb.append("Present Days (incl. Half),${data.totalDaysWorked} (${data.presentCount} Full + ${data.halfDayCount} Half)\n")
+        sb.append("Absences (Full / Half),${data.absentCount} Full / ${data.halfDayCount} Half (${data.absentCount + data.halfDayCount * 0.5}d)\n")
         sb.append("Total Days Worked,${data.totalDaysWorked}\n")
         sb.append("Gross Wages,₹${data.grossSalary.toInt()}\n")
         sb.append("Total Payments,₹${data.totalPayments.toInt()}\n")
@@ -380,11 +392,10 @@ object ReportExporter {
 
         if (data.reportType == WorkerReportType.DETAILED) {
             sb.append("\nCategory,Date,Amount,Notes\n")
-            data.absentLogs.forEach { log ->
-                sb.append("Absent,${log.date},0,${sanitizeCsvCell(log.notes)}\n")
-            }
-            data.halfDayLogs.forEach { log ->
-                sb.append("Half Day,${log.date},0,${sanitizeCsvCell(log.notes)}\n")
+            val combinedAbs = (data.absentLogs.map { it to "Absence (Full Day)" } + data.halfDayLogs.map { it to "Absence (Half Day)" })
+                .sortedBy { it.first.date }
+            combinedAbs.forEach { (log, kind) ->
+                sb.append("$kind,${log.date},0,${sanitizeCsvCell(log.notes)}\n")
             }
             data.paymentLogs.forEach { log ->
                 sb.append("Payment,${log.date},${log.advancePaid.toInt()},${sanitizeCsvCell(log.notes)}\n")

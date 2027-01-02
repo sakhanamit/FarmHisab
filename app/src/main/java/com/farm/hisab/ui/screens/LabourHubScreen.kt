@@ -285,8 +285,8 @@ fun LabourHubScreen(
     if (showAddWorkerDialog) {
         AddWorkerDialog(
             onDismiss = { showAddWorkerDialog = false },
-            onSave = { name, phone, type, rate ->
-                viewModel.saveWorker(Worker(name = name, phone = phone, type = type, rate = rate))
+            onSave = { name, phone, type, rate, joiningDate ->
+                viewModel.saveWorker(Worker(name = name, phone = phone, type = type, rate = rate, joiningDate = joiningDate))
                 showAddWorkerDialog = false
             }
         )

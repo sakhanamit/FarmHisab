@@ -1,4 +1,14 @@
-# FarmHisab v4.7 Release Notes
+# FarmHisab v4.8 Release Notes
+
+## What's New in v4.8
+- **Permanent Labour Date of Joining (`MIGRATION_10_11`, Room v11)**: Added optional **`Date of Joining`** in `AddWorkerDialog` and `EditWorkerDialog` (and `BackupManager` export/restore). Pre-joining dates are hidden from the Worker Register (no absent marks before joining), and both in-app salary and report calculations exclude logs prior to joining.
+- **Present Includes Half Days & Combined Compact Reports**:
+  - Updated **`Present`** in `ReportsScreen` and `ReportExporter` to reflect `totalDaysWorked` (including half days) cleanly without `233F+13H` clutter.
+  - Merged `Absent Dates` and `Half-Day Dates` into one chronological **`ABSENCES & HALF-DAYS`** section showing explicit **`Full Day`** / **`Half Day`** labels per row.
+  - Tightened PDF spacing (header, summary box, row heights) so reports look cleaner and fit more rows per page.
+  - Displays `Joined DD-MM-YYYY` in Worker Register, in-app Report, PDF, and CSV exports when set.
+- **Smooth Welcome Screen Animation**: Eliminated lag/hangs on the folded-hand hero by replacing the continuous infinite rotating Canvas rays with a static aura and lightweight 1-shot `550ms` entrance animation.
+- **Security Hardening Fixes**: Resolved compile issues in `AppLockManager.kt` (`BiometricPrompt` constant) and `BackupManager.kt` (`BackupRestoreOutcome`, `isEncryptionEnabled`/`setEncryptionEnabled`, and `syncToLinkedUri` passphrase support). Signed with a dedicated release keystore.
 
 ## What's New in v4.7
 - **Layered Glassmorphic UI & Ambient Background Lighting**: Introduced `AmbientGlassBackground` with soft radial forest-green, sunlit amber, and teal glow orbs (using Android 12+ `RenderEffect` blur softening with translucent fallback on Android 8–11) and upgraded `LedgerCard` to frosted translucent glass with specular gradient borders.

@@ -64,17 +64,22 @@ fun WorkerRegisterScreen(
 
     val monthFormatter = remember { SimpleDateFormat("yyyy-MM", Locale.getDefault()) }
 
-    val daysInMonthList = remember(selectedMonth, monthlyLogs) {
+    val daysInMonthList = remember(selectedMonth, monthlyLogs, worker.joiningDate, worker.type) {
         try {
             val date = monthFormatter.parse(selectedMonth) ?: Date()
             val cal = Calendar.getInstance().apply { time = date }
             val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
             val dayFormatter = SimpleDateFormat("dd EEE", Locale.getDefault())
             val dateStrFormatter = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+            val isPermanent = worker.type == "PERMANENT" || worker.type == "REGULAR" || worker.type == "DRIVER"
+            val joiningIso = worker.joiningDate.trim().takeIf { it.length >= 10 }
 
-            (1..maxDay).map { day ->
+            (1..maxDay).mapNotNull { day ->
                 cal.set(Calendar.DAY_OF_MONTH, day)
                 val fullDateStr = dateStrFormatter.format(cal.time)
+                if (isPermanent && joiningIso != null && fullDateStr < joiningIso) {
+                    return@mapNotNull null
+                }
                 val dayLabel = dayFormatter.format(cal.time)
                 val existingLog = monthlyLogs.find { it.workerId == worker.id && it.date == fullDateStr }
                 Triple(fullDateStr, dayLabel, existingLog)
@@ -214,10 +219,19 @@ fun WorkerRegisterScreen(
                             Text("Net Balance", style = MaterialTheme.typography.labelMedium, color = ForestTint)
                             Text("₹${summary?.netPayable?.toInt() ?: 0}", color = AmberTint, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                             Text("Earned ₹${summary?.grossSalary?.toInt() ?: 0} • Adv ₹${summary?.totalAdvancePaid?.toInt() ?: 0}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                            if (worker.joiningDate.isNotBlank()) {
+                                Text(
+                                    "Joined ${formatDateDdMmYyyy(worker.joiningDate)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ForestTint.copy(alpha = 0.9f)
+                                )
+                            }
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${summary?.totalAttendanceDays ?: 0.0} days", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                            Text("P:${summary?.fullDaysCount ?: 0} ½:${summary?.halfDaysCount ?: 0} A:${summary?.absentDaysCount ?: 0}", style = MaterialTheme.typography.labelSmall, color = ForestTint)
+                            val fullAbs = summary?.absentDaysCount ?: 0
+                            val halfAbs = summary?.halfDaysCount ?: 0
+                            Text("P:${summary?.fullDaysCount ?: 0} • Abs:${fullAbs}F/${halfAbs}H", style = MaterialTheme.typography.labelSmall, color = ForestTint)
                         }
                     }
                 }

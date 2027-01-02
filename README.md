@@ -4,12 +4,12 @@
 
 **Complete offline-first Android ledger for farm income, expenses, crops, contracts, party khata, and labour payroll.**
 
-[![Release](https://img.shields.io/badge/Release-v4.7-235D3A?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.7)
+[![Release](https://img.shields.io/badge/Release-v4.8-235D3A?style=flat-square)](https://github.com/sakhanamit/FarmHisab/releases/tag/v4.8)
 [![Platform](https://img.shields.io/badge/Android-API%2026%2B-0F766E?style=flat-square&logo=android&logoColor=white)](https://github.com/sakhanamit/FarmHisab)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-2E7D4F?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Room](https://img.shields.io/badge/Database-Room%20SQLite-D99B26?style=flat-square)](https://developer.android.com/training/data-storage/room)
 
-[**Download v4.7 APK (5.3 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
+[**Download v4.8 APK (5.4 MB)**](https://github.com/sakhanamit/FarmHisab/raw/main/FarmHisab-release.apk) &nbsp;•&nbsp; [**Live Project Page**](https://sakhanamit.github.io/FarmHisab/) &nbsp;•&nbsp; [**Source Code**](https://github.com/sakhanamit/FarmHisab)
 
 </div>
 
@@ -18,6 +18,15 @@
 ## Your Data Stays With You
 
 **FarmHisab** works 100% offline with Room SQLite — no account or login required. Use it in your farm or village without internet. Internet is only needed when you choose Google Drive backup or check for app updates.
+
+---
+
+## What's New in v4.8
+
+- **Permanent Labour Date of Joining (`MIGRATION_10_11`, Room v11)**: Added optional **`Date of Joining`** to Add/Edit Worker forms for Permanent staff. Attendance dates before the joining date are hidden from the Worker Register (no pre-joining absent marks), and both in-app salaries and generated PDF/CSV reports calculate strictly from the joining date onward.
+- **Combined Absences & Half-Days + Present Includes Half Days**: **`Present`** now includes half-day attendance (`totalDaysWorked`) cleanly without `F+H` clutter. Both in-app Worker Reports and PDF/CSV exports merge **`Full Day`** and **`Half Day`** absences into one chronological **`ABSENCES & HALF-DAYS`** section with compact, professional spacing that fits more rows per page.
+- **Smooth Welcome Screen**: Removed the heavy continuous 360° rotating `Canvas` starburst loop on the folded-hand hero screen and replaced it with a crisp static aura and lightweight 1-shot `550ms` fade/scale entrance.
+- **Security Hardening & Dedicated Release Signing**: Compiled and verified AES-256 backup encryption (`BackupCrypto`), PIN/biometric app lock (`AppLockManager`), `SecurityHardeningTest`, and signed the release APK with a dedicated release keystore (gitignored).
 
 ---
 

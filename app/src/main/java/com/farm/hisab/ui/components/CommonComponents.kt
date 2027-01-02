@@ -597,12 +597,13 @@ fun AdvanceEntryDialog(
 @Composable
 fun AddWorkerDialog(
     onDismiss: () -> Unit,
-    onSave: (String, String, String, Double) -> Unit
+    onSave: (String, String, String, Double, String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var workerType by remember { mutableStateOf("PERMANENT") }
     var rateText by remember { mutableStateOf("") }
+    var joiningDate by remember { mutableStateOf("") }
 
     FarmCardFormDialog(
         title = "New Farm Worker",
@@ -614,7 +615,8 @@ fun AddWorkerDialog(
         confirmColor = ForestPrimary,
         onConfirm = {
             if (name.isNotBlank()) {
-                onSave(name.trim(), phone.trim(), workerType, rateText.toDoubleOrNull() ?: 0.0)
+                val cleanJoining = if (workerType == "PERMANENT") joiningDate.trim() else ""
+                onSave(name.trim(), phone.trim(), workerType, rateText.toDoubleOrNull() ?: 0.0, cleanJoining)
             }
         }
     ) {
@@ -667,6 +669,13 @@ fun AddWorkerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
+                if (workerType == "PERMANENT") {
+                    MiniCalendarDateField(
+                        value = joiningDate,
+                        onDateSelected = { joiningDate = it },
+                        label = "Date of Joining (optional)"
+                    )
+                }
             }
     }
 }
@@ -681,6 +690,7 @@ fun EditWorkerDialog(
     var phone by remember { mutableStateOf(worker.phone) }
     var workerType by remember { mutableStateOf(if (worker.type == "REGULAR") "PERMANENT" else worker.type) }
     var rateText by remember { mutableStateOf(worker.rate.toInt().toString()) }
+    var joiningDate by remember { mutableStateOf(worker.joiningDate) }
 
     FarmCardFormDialog(
         title = "Edit Worker",
@@ -692,7 +702,8 @@ fun EditWorkerDialog(
         confirmColor = ForestPrimary,
         onConfirm = {
             val rate = rateText.toDoubleOrNull() ?: worker.rate
-            onSave(worker.copy(name = name.trim(), phone = phone.trim(), type = workerType, rate = rate))
+            val cleanJoining = if (workerType == "PERMANENT") joiningDate.trim() else ""
+            onSave(worker.copy(name = name.trim(), phone = phone.trim(), type = workerType, rate = rate, joiningDate = cleanJoining))
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -744,6 +755,13 @@ fun EditWorkerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
+                if (workerType == "PERMANENT") {
+                    MiniCalendarDateField(
+                        value = joiningDate,
+                        onDateSelected = { joiningDate = it },
+                        label = "Date of Joining (optional)"
+                    )
+                }
             }
     }
 }

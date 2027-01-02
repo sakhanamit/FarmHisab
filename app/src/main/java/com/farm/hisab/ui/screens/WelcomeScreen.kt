@@ -249,42 +249,19 @@ private fun AppleHelloOnboardingHero(
     var showButton by remember { mutableStateOf(false) }
 
     val entrance = remember { Animatable(0f) }
-    val infiniteTransition = rememberInfiniteTransition(label = "namasteAura")
-    val rayPulse by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "rayPulse"
-    )
-    val rayRotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(28000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "rayRotation"
-    )
 
     LaunchedEffect(Unit) {
         entrance.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
         )
         showGreeting0 = true
-        delay(220)
+        delay(120)
         showGreeting1 = true
-        delay(220)
+        delay(120)
         showGreeting2 = true
-        delay(260)
+        delay(140)
         showButton = true
-        while (true) {
-            delay(1700)
-            activeGreetingIdx = (activeGreetingIdx + 1) % greetings.size
-        }
     }
 
     val skyBlue = Color(0xFFA8D5FA)
@@ -350,7 +327,7 @@ private fun AppleHelloOnboardingHero(
                     val h = size.height
                     val center = Offset(w * 0.5f, h * 0.44f)
 
-                    // Soft radial aura behind hands
+                    // Static soft radial aura behind hands (avoids per-frame GPU redraw/jank)
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
@@ -359,18 +336,18 @@ private fun AppleHelloOnboardingHero(
                                 Color.Transparent
                             ),
                             center = center,
-                            radius = w * 0.48f * rayPulse
+                            radius = w * 0.46f
                         ),
-                        radius = w * 0.48f * rayPulse,
+                        radius = w * 0.46f,
                         center = center
                     )
 
-                    // Rotating subtle starburst rays
-                    val rayCount = 24
+                    // Crisp static starburst rays (zero per-frame rotation overhead)
+                    val rayCount = 16
                     for (i in 0 until rayCount) {
-                        val angleRad = Math.toRadians((i * (360.0 / rayCount)) + rayRotation * 0.15)
-                        val innerR = w * 0.18f
-                        val outerR = w * (if (i % 2 == 0) 0.46f else 0.37f) * rayPulse
+                        val angleRad = Math.toRadians(i * (360.0 / rayCount))
+                        val innerR = w * 0.19f
+                        val outerR = w * (if (i % 2 == 0) 0.44f else 0.36f)
                         val start = Offset(
                             center.x + (cos(angleRad) * innerR).toFloat(),
                             center.y + (sin(angleRad) * innerR).toFloat()
@@ -380,7 +357,7 @@ private fun AppleHelloOnboardingHero(
                             center.y + (sin(angleRad) * outerR).toFloat()
                         )
                         drawLine(
-                            color = Color(0x38E5D3B3),
+                            color = Color(0x30E5D3B3),
                             start = start,
                             end = end,
                             strokeWidth = 1.4f,

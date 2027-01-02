@@ -1450,24 +1450,57 @@ private fun LabourReportsContent(viewModel: FarmViewModel) {
 
             if (reportData.reportType == WorkerReportType.DETAILED) {
                 item {
-                    DetailedDatesSectionCard(
-                        title = "Absent Dates (${reportData.absentLogs.size})",
-                        emptyText = "No absences in selected months.",
-                        badgeBg = AbsentTint,
-                        badgeFg = AbsentRed,
-                        logs = reportData.absentLogs,
-                        showAmount = false
-                    )
-                }
-                item {
-                    DetailedDatesSectionCard(
-                        title = "Half-Day Dates (${reportData.halfDayLogs.size})",
-                        emptyText = "No half days in selected months.",
-                        badgeBg = HalfTint,
-                        badgeFg = HalfAmber,
-                        logs = reportData.halfDayLogs,
-                        showAmount = false
-                    )
+                    val combinedLogs = (reportData.absentLogs + reportData.halfDayLogs).sortedBy { it.date }
+                    LedgerCard {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "Absences & Half-Days (${reportData.absentLogs.size} Full, ${reportData.halfDayLogs.size} Half)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = SlateInk
+                            )
+                            if (combinedLogs.isEmpty()) {
+                                Text("No full-day or half-day absences in selected months.", style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                            } else {
+                                combinedLogs.forEach { log ->
+                                    val isHalf = log.attendance == 0.5
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isHalf) HalfTint.copy(alpha = 0.55f) else AbsentTint.copy(alpha = 0.55f))
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = com.farm.hisab.ui.components.formatDateDdMmYyyy(log.date),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = SlateInk
+                                            )
+                                            if (log.notes.isNotBlank()) {
+                                                Text(log.notes, style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                                            }
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (isHalf) HalfTint else AbsentTint
+                                        ) {
+                                            Text(
+                                                text = if (isHalf) "Half Day" else "Full Day",
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isHalf) HalfAmber else AbsentRed
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 item {
                     DetailedDatesSectionCard(
@@ -1553,6 +1586,13 @@ fun WorkerReportSummaryCard(data: WorkerReportData) {
                             style = MaterialTheme.typography.labelSmall,
                             color = ForestAccent
                         )
+                        if (data.worker.joiningDate.isNotBlank()) {
+                            Text(
+                                text = "Joined ${com.farm.hisab.ui.components.formatDateDdMmYyyy(data.worker.joiningDate)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedInk
+                            )
+                        }
                     }
                 }
                 Surface(shape = RoundedCornerShape(10.dp), color = ForestTint) {
@@ -1570,7 +1610,12 @@ fun WorkerReportSummaryCard(data: WorkerReportData) {
                 Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = PresentTint) {
                     Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Present", style = MaterialTheme.typography.labelSmall, color = PresentGreen)
-                        Text("${data.presentCount}", style = MaterialTheme.typography.titleLarge, color = PresentGreen, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (data.totalDaysWorked % 1.0 == 0.0) "${data.totalDaysWorked.toInt()}" else "${data.totalDaysWorked}",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = PresentGreen,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
                 Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = HalfTint) {

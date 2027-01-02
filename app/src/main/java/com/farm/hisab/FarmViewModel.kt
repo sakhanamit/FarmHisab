@@ -262,14 +262,20 @@ class FarmViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun buildSummaries(workerList: List<Worker>, logs: List<DailyLog>): List<WorkerMonthlySummary> {
         return workerList.map { worker ->
-            val workerLogs = logs.filter { it.workerId == worker.id }
+            val isPermanent = worker.type == "PERMANENT" || worker.type == "REGULAR" || worker.type == "DRIVER"
+            val joiningIso = worker.joiningDate.trim().takeIf { it.length >= 10 }
+            val workerLogs = logs.filter { log ->
+                log.workerId == worker.id && (
+                    !isPermanent || joiningIso == null || log.date >= joiningIso
+                )
+            }
             val fullDays = workerLogs.count { it.attendance == 1.0 }
             val halfDays = workerLogs.count { it.attendance == 0.5 }
             val absentDays = workerLogs.count { it.attendance == 0.0 }
             val totalAttendance = workerLogs.sumOf { it.attendance }
             val totalAdvance = workerLogs.sumOf { it.advancePaid }
             val totalOT = workerLogs.sumOf { it.overtimeHours }
-            val gross = if (worker.type == "PERMANENT" || worker.type == "REGULAR" || worker.type == "DRIVER") {
+            val gross = if (isPermanent) {
                 (worker.rate / 30.0) * totalAttendance
             } else {
                 worker.rate * totalAttendance

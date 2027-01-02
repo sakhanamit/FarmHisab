@@ -14,7 +14,8 @@ data class Worker(
     val phone: String = "",
     val type: String,        // "PERMANENT" or "TEMPORARY"
     val rate: Double,        // Monthly salary OR Daily wage
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    @ColumnInfo(name = "joining_date") val joiningDate: String = ""
 )
 
 // 2. Daily Attendance & Cash Advances
@@ -329,7 +330,7 @@ abstract class FarmDatabase : RoomDatabase() {
     abstract fun farmDao(): FarmDao
 
     companion object {
-        const val DATABASE_VERSION = 10
+        const val DATABASE_VERSION = 11
 
         @Volatile
         private var INSTANCE: FarmDatabase? = null
@@ -447,6 +448,12 @@ abstract class FarmDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addColumnIfMissing(db, "workers", "joining_date", "TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getDatabase(context: Context): FarmDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -461,7 +468,8 @@ abstract class FarmDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
                     .build()
                 INSTANCE = instance

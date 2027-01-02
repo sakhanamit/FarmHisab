@@ -25,6 +25,13 @@ enum class BackupSchedule(val key: String, val label: String, val intervalMs: Lo
     MONTHLY("monthly", "Monthly", AlarmManager.INTERVAL_DAY * 30)
 }
 
+sealed class BackupRestoreOutcome {
+    data object Success : BackupRestoreOutcome()
+    data class PasswordRequired(val rawPayload: String) : BackupRestoreOutcome()
+    data class InvalidPassword(val rawPayload: String) : BackupRestoreOutcome()
+    data class InvalidFormat(val message: String) : BackupRestoreOutcome()
+}
+
 class BackupReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val schedule = BackupManager.getSchedule(context)
@@ -56,7 +63,18 @@ object BackupManager {
     private const val KEY_LAST_BACKUP = "last_backup_time"
     private const val KEY_LAST_BACKUP_SIZE = "last_backup_size"
     private const val KEY_LINKED_URI = "linked_backup_uri"
+    private const val KEY_ENCRYPTION_ENABLED = "backup_encryption_enabled"
     private const val REQUEST_CODE = 4001
+
+    fun isEncryptionEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ENCRYPTION_ENABLED, false)
+    }
+
+    fun setEncryptionEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_ENCRYPTION_ENABLED, enabled).apply()
+    }
 
     fun setLinkedBackupUri(context: Context, uri: Uri) {
         try {
@@ -80,11 +98,11 @@ object BackupManager {
         return raw?.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
     }
 
-    suspend fun syncToLinkedUri(context: Context) {
+    suspend fun syncToLinkedUri(context: Context, passphrase: String? = null) {
         val uriStr = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_LINKED_URI, null) ?: return
         try {
-            writeBackupToUri(context, Uri.parse(uriStr))
+            writeBackupToUri(context, Uri.parse(uriStr), passphrase)
         } catch (e: Exception) {
             AppHealthMonitor.recordEvent(
                 context,
@@ -160,6 +178,7 @@ object BackupManager {
             workersArr.put(JSONObject().apply {
                 put("id", w.id); put("name", w.name); put("phone", w.phone)
                 put("type", w.type); put("rate", w.rate); put("isActive", w.isActive)
+                put("joiningDate", w.joiningDate)
             })
         }
         root.put("workers", workersArr)
@@ -541,7 +560,8 @@ object BackupManager {
                                 phone = o.optCleanString("phone"),
                                 type = o.optCleanString("type", "PERMANENT"),
                                 rate = o.optDouble("rate", 0.0),
-                                isActive = o.optBoolean("isActive", true)
+                                isActive = o.optBoolean("isActive", true),
+                                joiningDate = o.optCleanString("joiningDate")
                             )
                         )
                     }
